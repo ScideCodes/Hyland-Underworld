@@ -389,11 +389,18 @@ public sealed class InstallerEngine
                     ? (i == 0 ? $"  Writing -> {destination}" : null)
                     : $"  Writing -> {destination}";
 
+                string statusLabel = item.Phase switch
+                {
+                    InstallPhase.CoreLoader => $"Step 1/3 · Installing MelonLoader + .NET ({doneSoFar}/{totalFiles})",
+                    InstallPhase.S1ApiFramework => $"Step 2/3 · Installing S1API ({i + 1}/{count})",
+                    _ => "Step 3/3 · Installing Hyland Underworld..."
+                };
+
                 progress?.Report(new InstallProgressUpdate
                 {
                     ActivePhase = item.Phase,
                     Percent = pct,
-                    StatusText = $"Installing {item.TargetRelativePath} ({doneSoFar}/{totalFiles})",
+                    StatusText = statusLabel,
                     LogLine = logLine
                 });
             }

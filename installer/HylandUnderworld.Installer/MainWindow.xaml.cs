@@ -11,7 +11,7 @@ using Microsoft.Win32;
 
 namespace HylandUnderworld.Installer;
 
-/// <summary>Main installer window presenting version selection, staged path previews, and execution logs.</summary>
+/// <summary>Main installer window presenting version selection, ordered step statuses, and install actions.</summary>
 public partial class MainWindow : Window
 {
     private readonly GitHubReleaseService _releaseService = new();
@@ -38,7 +38,7 @@ public partial class MainWindow : Window
             UpdateGameDirStatus();
         }
 
-        AppendLog($"Saves folder (untouched): {GameLocator.DefaultSavesNote}");
+        AppendLog($"Saves untouched: {GameLocator.DefaultSavesNote}");
         await RefreshVersionsAsync().ConfigureAwait(true);
 
         if (!string.IsNullOrWhiteSpace(_screenshotOutPath))
@@ -55,7 +55,7 @@ public partial class MainWindow : Window
         }
 
         RefreshVersionsButton.IsEnabled = false;
-        ReleaseFeedStatusText.Text = "Checking GitHub Releases...";
+        ReleaseFeedStatusText.Text = "Checking online...";
         ReleaseFeedStatusText.Foreground = (Brush)FindResource("TextMuted");
 
         (IReadOnlyList<ReleaseOption> options, string msg) = await _releaseService.FetchVersionsAsync().ConfigureAwait(true);
@@ -65,10 +65,9 @@ public partial class MainWindow : Window
             VersionComboBox.SelectedIndex = 0;
         }
 
-        ReleaseFeedStatusText.Text = options.Any(o => !o.IsBundledFallback)
-            ? $"{options.Count(o => !o.IsBundledFallback)} GitHub release(s) + offline fallback"
-            : "Offline fallback ready";
-        ReleaseFeedStatusText.Foreground = (Brush)FindResource(options.Any(o => !o.IsBundledFallback) ? "StatusGood" : "AccentAmber");
+        bool hasRemote = options.Any(o => !o.IsBundledFallback);
+        ReleaseFeedStatusText.Text = hasRemote ? "Up to date" : "Offline mode";
+        ReleaseFeedStatusText.Foreground = (Brush)FindResource(hasRemote ? "StatusGood" : "AccentAmber");
         AppendLog(msg);
 
         RefreshVersionsButton.IsEnabled = !_isBusy;
@@ -82,14 +81,12 @@ public partial class MainWindow : Window
 
         if (valid)
         {
-            GameDirStatusText.Text = "Schedule I.exe verified";
+            GameDirStatusText.Text = "Found";
             GameDirStatusText.Foreground = (Brush)FindResource("StatusGood");
         }
         else
         {
-            GameDirStatusText.Text = string.IsNullOrWhiteSpace(path)
-                ? "Select your Schedule I folder"
-                : "Schedule I.exe not found here";
+            GameDirStatusText.Text = string.IsNullOrWhiteSpace(path) ? "Select folder" : "Schedule I.exe not found";
             GameDirStatusText.Foreground = (Brush)FindResource("StatusError");
         }
 
@@ -98,22 +95,23 @@ public partial class MainWindow : Window
 
         if (receipt is not null)
         {
-            InstalledBadgeText.Text = $"{receipt.ModVersion} ({receipt.TargetGameVersion})";
+            string shortVer = receipt.ModVersion.Split('-')[0];
+            InstalledBadgeText.Text = $"Installed · v{shortVer}";
             InstalledBadgeText.Foreground = (Brush)FindResource("StatusGood");
         }
         else if (hasAnyModFiles)
         {
-            InstalledBadgeText.Text = "Installed (no receipt)";
-            InstalledBadgeText.Foreground = (Brush)FindResource("AccentAmber");
+            InstalledBadgeText.Text = "Installed";
+            InstalledBadgeText.Foreground = (Brush)FindResource("StatusGood");
         }
         else if (valid)
         {
-            InstalledBadgeText.Text = "Not installed";
+            InstalledBadgeText.Text = "Not Installed";
             InstalledBadgeText.Foreground = (Brush)FindResource("TextMuted");
         }
         else
         {
-            InstalledBadgeText.Text = "No game selected";
+            InstalledBadgeText.Text = "No Folder";
             InstalledBadgeText.Foreground = (Brush)FindResource("TextMuted");
         }
 
@@ -126,29 +124,15 @@ public partial class MainWindow : Window
 
     private void UpdateInstallPlanPreview()
     {
-        string gameDir = string.IsNullOrWhiteSpace(GameDirTextBox.Text) ? "<GameDir>" : GameDirTextBox.Text.Trim();
-        ReleaseOption? selected = VersionComboBox.SelectedItem as ReleaseOption;
-        if (selected is null)
+        if (VersionComboBox.SelectedItem is not ReleaseOption selected)
         {
             return;
         }
 
-        InstallPlan plan = InstallerEngine.BuildPlan(gameDir, selected);
-        StagePreviewItem s1 = plan.Stages[0];
-        StagePreviewItem s2 = plan.Stages[1];
-        StagePreviewItem s3 = plan.Stages[2];
+        string shortVer = selected.TagName.TrimStart('v').Split('-')[0];
+        Stage3TitleText.Text = $"3. Hyland Underworld Mod (v{shortVer})";
 
-        Stage1TitleText.Text = $"1. {s1.ComponentName}";
-        Stage1DestText.Text = $"-> {s1.DestinationSummary.Replace("\n", "  |  ")}";
-
-        Stage2TitleText.Text = $"2. {s2.ComponentName}";
-        Stage2DestText.Text = $"-> {s2.DestinationSummary.Replace("\n", "  |  ")}";
-
-        Stage3TitleText.Text = $"3. {s3.ComponentName}";
-        Stage3DestText.Text = $"-> {s3.DestinationSummary.Replace("\n", "  |  ")}";
-
-        string sourceLabel = selected.IsBundledFallback ? "Source: Embedded Offline Bundle" : $"Source: GitHub Release ({selected.SizeLabel})";
-        ReleaseNotesText.Text = $"{sourceLabel} · {selected.SummaryNotes}";
+        string gameDir = GameDirTextBox.Text.Trim();
         InstallButton.IsEnabled = !_isBusy && GameLocator.IsValidGameDir(gameDir);
     }
 
@@ -160,7 +144,7 @@ public partial class MainWindow : Window
     {
         var dialog = new OpenFolderDialog
         {
-            Title = "Select your Schedule I game folder (containing Schedule I.exe)"
+            Title = "Select your Schedule I folder"
         };
         if (Directory.Exists(GameDirTextBox.Text.Trim()))
         {
@@ -195,19 +179,19 @@ public partial class MainWindow : Window
         string gameDir = GameDirTextBox.Text.Trim();
         if (!GameLocator.IsValidGameDir(gameDir))
         {
-            MessageBox.Show(this, "Select a valid Schedule I folder containing Schedule I.exe.", "Invalid Folder", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, "Select your Schedule I folder (containing Schedule I.exe).", "Folder Needed", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
         if (GameLocator.IsGameRunning())
         {
-            MessageBox.Show(this, "Close Schedule I before installing so DLL files are not locked.", "Game Running", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, "Close Schedule I before installing.", "Game Running", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
         SetBusyState(true);
         ResetStageChips();
-        AppendLog($"--- Installing {release.TagName} to {gameDir} ---");
+        AppendLog($"Installing {release.TagName} -> {gameDir}");
 
         var progress = new Progress<InstallProgressUpdate>(ApplyProgressUpdate);
         try
@@ -216,12 +200,13 @@ public partial class MainWindow : Window
             MarkStageDone(InstallPhase.CoreLoader);
             MarkStageDone(InstallPhase.S1ApiFramework);
             MarkStageDone(InstallPhase.ModPackage);
-            ProgressStatusText.Text = $"Installed Hyland Underworld {result.ModVersion}. Ready to launch from Steam.";
+            ProgressStatusText.Text = "Done! Launch Schedule I from Steam.";
             ProgressPercentText.Text = "100%";
             InstallProgressBar.Value = 100;
         }
         catch (Exception ex)
         {
+            DetailsExpander.IsExpanded = true;
             ProgressStatusText.Text = $"Install failed: {ex.Message}";
             AppendLog($"ERROR: {ex.Message}");
             MessageBox.Show(this, ex.Message, "Install Failed", MessageBoxButton.OK, MessageBoxImage.Error);
@@ -243,7 +228,7 @@ public partial class MainWindow : Window
         string gameDir = GameDirTextBox.Text.Trim();
         MessageBoxResult confirm = MessageBox.Show(
             this,
-            $"Remove MelonLoader, S1API, and Hyland Underworld from:\n{gameDir}\n\nYour save games will NOT be modified.",
+            $"Remove MelonLoader, S1API, and Hyland Underworld from:\n{gameDir}\n\nYour saves will NOT be touched.",
             "Confirm Uninstall",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);
@@ -255,18 +240,19 @@ public partial class MainWindow : Window
 
         SetBusyState(true);
         ResetStageChips();
-        AppendLog($"--- Uninstalling from {gameDir} ---");
+        AppendLog($"Uninstalling from {gameDir}");
 
         var progress = new Progress<InstallProgressUpdate>(ApplyProgressUpdate);
         try
         {
             int removed = await _engine.UninstallAsync(gameDir, progress).ConfigureAwait(true);
-            ProgressStatusText.Text = removed > 0 ? $"Uninstalled ({removed} items removed)." : "No mod files found.";
+            ProgressStatusText.Text = removed > 0 ? $"Uninstalled ({removed} items removed)." : "Nothing to remove.";
             ProgressPercentText.Text = "100%";
             InstallProgressBar.Value = 100;
         }
         catch (Exception ex)
         {
+            DetailsExpander.IsExpanded = true;
             ProgressStatusText.Text = $"Uninstall failed: {ex.Message}";
             AppendLog($"ERROR: {ex.Message}");
             MessageBox.Show(this, ex.Message, "Uninstall Failed", MessageBoxButton.OK, MessageBoxImage.Error);
@@ -311,50 +297,49 @@ public partial class MainWindow : Window
 
     private void ResetStageChips()
     {
-        SetChip(Stage1Chip, Stage1ChipText, "PENDING", "BorderHairline", "TextMuted");
-        SetChip(Stage2Chip, Stage2ChipText, "PENDING", "BorderHairline", "TextMuted");
-        SetChip(Stage3Chip, Stage3ChipText, "PENDING", "BorderHairline", "TextMuted");
+        SetChip(Stage1ChipText, "Waiting", "TextMuted");
+        SetChip(Stage2ChipText, "Waiting", "TextMuted");
+        SetChip(Stage3ChipText, "Waiting", "TextMuted");
     }
 
     private void UpdateStageChips(InstallPhase active)
     {
-        SetPhaseChipState(InstallPhase.CoreLoader, active, Stage1Chip, Stage1ChipText);
-        SetPhaseChipState(InstallPhase.S1ApiFramework, active, Stage2Chip, Stage2ChipText);
-        SetPhaseChipState(InstallPhase.ModPackage, active, Stage3Chip, Stage3ChipText);
+        SetPhaseChipState(InstallPhase.CoreLoader, active, Stage1ChipText);
+        SetPhaseChipState(InstallPhase.S1ApiFramework, active, Stage2ChipText);
+        SetPhaseChipState(InstallPhase.ModPackage, active, Stage3ChipText);
     }
 
     private void MarkStageDone(InstallPhase phase)
     {
-        (Border chip, TextBlock txt) = phase switch
+        TextBlock txt = phase switch
         {
-            InstallPhase.CoreLoader => (Stage1Chip, Stage1ChipText),
-            InstallPhase.S1ApiFramework => (Stage2Chip, Stage2ChipText),
-            _ => (Stage3Chip, Stage3ChipText)
+            InstallPhase.CoreLoader => Stage1ChipText,
+            InstallPhase.S1ApiFramework => Stage2ChipText,
+            _ => Stage3ChipText
         };
-        SetChip(chip, txt, "INSTALLED", "StatusGood", "StatusGood");
+        SetChip(txt, "Done", "StatusGood");
     }
 
-    private void SetPhaseChipState(InstallPhase stage, InstallPhase active, Border chip, TextBlock txt)
+    private void SetPhaseChipState(InstallPhase stage, InstallPhase active, TextBlock txt)
     {
         if (stage < active)
         {
-            SetChip(chip, txt, "INSTALLED", "StatusGood", "StatusGood");
+            SetChip(txt, "Done", "StatusGood");
         }
         else if (stage == active)
         {
-            SetChip(chip, txt, "INSTALLING", "AccentAmber", "AccentAmber");
+            SetChip(txt, "Installing...", "AccentAmber");
         }
         else
         {
-            SetChip(chip, txt, "PENDING", "BorderHairline", "TextMuted");
+            SetChip(txt, "Waiting", "TextMuted");
         }
     }
 
-    private void SetChip(Border chip, TextBlock txt, string label, string borderKey, string textKey)
+    private void SetChip(TextBlock txt, string label, string textKey)
     {
         txt.Text = label;
         txt.Foreground = (Brush)FindResource(textKey);
-        chip.BorderBrush = (Brush)FindResource(borderKey);
     }
 
     private void AppendLog(string line)

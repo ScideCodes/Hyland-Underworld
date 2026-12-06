@@ -76,13 +76,14 @@ public sealed class GitHubReleaseService
         }
 
         string ver = ReadBundledVersionLabel();
+        string shortVer = ver.Split('-')[0];
         return new ReleaseOption
         {
             Id = "bundled",
             TagName = ver,
-            DisplayTitle = $"Bundled Offline Package ({ver})",
+            DisplayTitle = $"v{shortVer} — Offline Bundle (Built-in)",
             TargetGameVersion = "Schedule I v0.4.7f12",
-            SummaryNotes = "Built into this setup executable. Works offline with no download.",
+            SummaryNotes = "Included inside setup (no internet needed).",
             AssetSizeBytes = payloadBytes,
             IsBundledFallback = true
         };
@@ -139,15 +140,14 @@ public sealed class GitHubReleaseService
                     }
 
                     string targetGame = ExtractTargetGameVersion(name, body);
-                    string prefix = isLatest ? "Latest: " : prerelease ? "Pre-release: " : "";
-                    string dateLabel = published.HasValue ? $" · {published.Value:yyyy-MM-dd}" : "";
+                    string badge = isLatest ? " — Latest" : prerelease ? " — Beta" : "";
                     string sizeLabel = assetSize > 0 ? $" · {assetSize / (1024d * 1024d):0.0} MB" : "";
 
                     results.Add(new ReleaseOption
                     {
                         Id = $"gh:{tag}",
                         TagName = tag,
-                        DisplayTitle = $"{prefix}{name} [{targetGame}]{dateLabel}{sizeLabel}",
+                        DisplayTitle = $"{tag}{badge} ({targetGame}{sizeLabel})",
                         TargetGameVersion = targetGame,
                         SummaryNotes = CondenseReleaseNotes(body),
                         DownloadUrl = downloadUrl,
