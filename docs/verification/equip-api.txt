@@ -1,0 +1,120 @@
+class Il2CppScheduleOne.PlayerScripts.HotbarSlot : ItemSlot
+  prop Boolean _IsSelected_k__BackingField {get;set;}
+  prop EquipEvent onEquipChanged {get;set;}
+  prop Equippable _equippable {get;set;}
+  prop IEquippedItemHandler _equippedItem {get;set;}
+  prop Boolean IsSelected {get;set;}
+  virtual Void SetStoredItem(ItemInstance instance, Boolean _internal)
+  virtual Void ClearStoredInstance(Boolean _internal)
+  virtual Void Select()
+  Void Equip()
+  Void Unequip()
+  virtual Void Deselect()
+  virtual Boolean CanSlotAcceptCash()
+class Il2CppScheduleOne.PlayerScripts.PlayerInventory : PlayerSingleton<PlayerInventory>
+  prop Int32 InventorySlotCount {get;set;}
+  prop Single LabelDisplayTime {get;set;}
+  prop Single LabelFadeTime {get;set;}
+  prop Single DiscardDuration {get;set;}
+  prop Boolean giveStartupItems {get;set;}
+  prop List<ItemAmount> startupItems {get;set;}
+  prop Transform equipContainer {get;set;}
+  prop List<HotbarSlot> hotbarSlots {get;set;}
+  prop CashSlot _cashSlot_k__BackingField {get;set;}
+  prop CashInstance _cashInstance_k__BackingField {get;set;}
+  prop ClipboardSlot clipboardSlot {get;set;}
+  prop List<ItemSlotUI> slotUIs {get;set;}
+  prop List<HotbarSlot> equippableSlots {get;set;}
+  prop ItemSlot discardSlot {get;set;}
+  prop InputActionReference _holsterAction {get;set;}
+  prop List<ItemVariable> ItemVariables {get;set;}
+  prop Int32 _equippedSlotIndex {get;set;}
+  prop Boolean _HotbarEnabled_k__BackingField {get;set;}
+  prop Boolean _EquippingEnabled_k__BackingField {get;set;}
+  prop Boolean _HolsterEnabled_k__BackingField {get;set;}
+  prop Equippable _Equippable_k__BackingField {get;set;}
+  prop Single _CurrentEquipTime_k__BackingField {get;set;}
+  prop UIScreen _AttachedScreen_k__BackingField {get;set;}
+  prop Action<Boolean> onInventoryStateChanged {get;set;}
+  prop Action<Int32> onEquippedSlotChanged {get;set;}
+  prop UnityEvent onPreItemEquipped {get;set;}
+  prop UnityEvent onItemEquipped {get;set;}
+  prop Int32 PriorEquippedSlotIndex {get;set;}
+  prop Int32 PreviousEquippedSlotIndex {get;set;}
+  prop Boolean _managementSlotEnabled {get;set;}
+  prop Single _currentDiscardTime {get;set;}
+  prop UIPanel uiPanel {get;set;}
+  prop UIPanel originalSelectedPanel {get;set;}
+  prop Int32 EquippableSlotCount
+  prop Transform EquipContainer
+  prop CashSlot cashSlot {get;set;}
+  prop List<ItemSlotUI> SlotUIs
+  prop CashInstance cashInstance {get;set;}
+  prop Int32 EquippedSlotIndex {get;set;}
+  prop Boolean HotbarEnabled {get;set;}
+  prop Boolean EquippingEnabled {get;set;}
+  prop Boolean HolsterEnabled {get;set;}
+  prop Equippable Equippable {get;set;}
+  prop Single CurrentEquipTime {get;set;}
+  prop UIScreen AttachedScreen {get;set;}
+  prop HotbarSlot equippedSlot
+  prop ItemInstance EquippedItem
+  prop Boolean isAnythingEquipped
+  HotbarSlot IndexAllSlots(Int32 index)
+  virtual Void Awake()
+  Void SetupInventoryUI()
+  Void RepositionUI()
+  virtual Void Start()
+  Void GiveStartupItems()
+  virtual Void Update()
+  Void UpdateHotbarSelection()
+  Void Equip(HotbarSlot slot)
+  Void SetInventoryEnabled(Boolean enabled)
+  Void SetEquippingEnabled(Boolean enabled)
+  Void AttachToScreen(UIScreen screen, Boolean alsoSelectInventoryPanel)
+  Void DetachFromScreen()
+  Void ClipboardAcquiredVarChange(Boolean newVal)
+  Void SetManagementClipboardEnabled(Boolean enabled)
+  Void SetViewmodelVisible(Boolean visible)
+  Boolean CanItemFitInInventory(ItemInstance item, Int32 quantity)
+  Void AddItemToInventory(ItemInstance item)
+  UInt32 GetAmountOfItem(String ID)
+  Void RemoveAmountOfItem(String ID, UInt32 amount)
+  Void ClearInventory()
+  Void RemoveProductFromInventory(EStealthLevel maxStealth)
+  Void RemoveRandomItemsFromInventory()
+  Void SetEquippable(Equippable eq)
+  Void EquippedSlotChanged()
+  Void Reequip()
+  List<ItemSlot> GetAllInventorySlots()
+  Void HotbarSlotSelected(HotbarSlot slot)
+  Void UpdateInventoryVariables()
+  Void Method_Private_Void_ItemSlotUI_PDM_0(ItemSlotUI s)
+  Void Method_Private_Void_ItemSlotUI_PDM_1(ItemSlotUI s)
+  Void _Start_b__78_1()
+class Il2CppScheduleOne.Product.Product_Equippable : Equippable_Viewmodel
+  prop ProductVisualsSetter Visuals {get;set;}
+  prop Transform ModelContainer {get;set;}
+  prop InputPromptsData _consumeInputPrompt {get;set;}
+  prop ProductConsumeAnimation consumeAnimation {get;set;}
+  prop Boolean isConsumable {get;set;}
+  prop Single consumeTime {get;set;}
+  prop Boolean consumingInProgress {get;set;}
+  prop Vector3 defaultModelPosition {get;set;}
+  prop Coroutine consumeRoutine {get;set;}
+  prop Boolean mouseUp {get;set;}
+  prop ProductDefinition _currentProductDefinition {get;set;}
+  prop String ConsumeDescription
+  prop Single PrepareDuration
+  prop Single EffectsApplyDelay
+  virtual Void Equip(ItemInstance item)
+  virtual Void ApplyProductVisuals(ProductItemInstance product)
+  virtual Void Unequip()
+  virtual Void Update()
+  virtual Void StartPrepare()
+  virtual Void CancelPrepare()
+  virtual Void Consume()
+  virtual Void ApplyEffects()
+  Void LoadInputPrompts()
+  Void UnloadInputPrompts()
+  IEnumerator Method_Private_IEnumerator_PDM_0()

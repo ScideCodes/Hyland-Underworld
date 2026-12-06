@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hyland Underworld — mockup v2: loading, quests, polish</title>
+<style>
+  :root{--bg:#0E0F11;--panel:#16181CEB;--edge:#2A2D33;--red:#B3261E;--red2:#D93A2F;--amber:#E8B923;--paper:#E9E4D8;--muted:#8C8A84;--money:#6FAF5A;
+    --title:Impact,'Haettenschweiler','Arial Narrow Bold',sans-serif;--body:'Segoe UI',system-ui,sans-serif;--mono:Consolas,'Courier New',monospace}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#050506;color:var(--paper);font-family:var(--body);padding:36px 24px 90px}
+  h1{font-family:var(--title);letter-spacing:5px;font-size:38px;text-align:center;font-weight:400}
+  .sub{color:var(--muted);text-align:center;margin:6px 0 34px;font-size:14px}
+  h2{max-width:1280px;margin:54px auto 6px;font-family:var(--title);font-weight:400;letter-spacing:4px;font-size:28px;color:var(--paper)}
+  h2 span{color:var(--muted);font-family:var(--body);font-size:13px;letter-spacing:0;margin-left:10px}
+  .opt{max-width:1280px;margin:22px auto 8px;display:flex;gap:10px;align-items:center}
+  .opt b{background:var(--amber);color:#111;font-family:var(--mono);font-size:12px;padding:2px 8px}
+  .opt span{font-family:var(--title);letter-spacing:3px;font-size:20px}
+  .opt em{color:var(--muted);font-style:normal;font-size:13px;margin-left:6px}
+  .screen{position:relative;width:100%;max-width:1280px;aspect-ratio:16/9;margin:0 auto;overflow:hidden;border:1px solid #1d1f23;background:var(--bg)}
+  .grain{position:absolute;inset:0;opacity:.08;pointer-events:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence baseFrequency='.85'/></filter><rect width='140' height='140' filter='url(%23n)'/></svg>")}
+  .vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 50%,transparent 45%,#000d 100%);pointer-events:none}
+  .bar{position:absolute;left:5%;right:5%;bottom:5%;height:2px;background:var(--edge)} .bar i{position:absolute;left:0;top:0;bottom:0;width:58%;background:var(--red)}
+  .stat{position:absolute;right:5%;bottom:7%;font-family:var(--mono);font-size:clamp(8px,.9vw,12px);color:var(--muted);letter-spacing:2px}
+
+  /* ---------- A: evidence board ---------- */
+  .board{position:absolute;inset:0;background:radial-gradient(ellipse at 40% 40%,#3a2a1c,#1b130c 70%);}
+  .board::after{content:"";position:absolute;inset:0;background:repeating-radial-gradient(circle at 30% 20%,#0000 0 3px,#00000014 3px 4px)}
+  .card{position:absolute;background:#efe8d6;color:#1b1b1b;padding:1.2% 1.2% 3%;box-shadow:0 10px 30px #000a;font-family:var(--mono);font-size:clamp(7px,.8vw,11px)}
+  .card .img{background:linear-gradient(#5b6370,#22262c);aspect-ratio:4/5;margin-bottom:6px;position:relative}
+  .card .img::after{content:"";position:absolute;left:30%;top:18%;width:40%;height:40%;border-radius:50%;background:#1a1d22}
+  .pin{position:absolute;width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ff6b5e,#8d1a12);box-shadow:0 2px 4px #000c;z-index:3}
+  .string{position:absolute;height:2px;background:#c0271e;transform-origin:left center;z-index:2;box-shadow:0 1px 2px #0008}
+  .note{position:absolute;background:#f4dc6c;color:#1a1a1a;padding:1.4%;font-family:'Segoe Print','Comic Sans MS',cursive;font-size:clamp(9px,1.25vw,17px);box-shadow:0 8px 20px #0009;line-height:1.35}
+  .stencil{position:absolute;font-family:var(--title);letter-spacing:6px;color:var(--paper);text-shadow:0 3px 0 #000;}
+
+  /* ---------- B: surveillance ---------- */
+  .cctv{position:absolute;inset:0;background:linear-gradient(180deg,#2a2f2c 0%,#3d4440 45%,#1d201e 46%,#141614 100%);filter:grayscale(1) contrast(1.15)}
+  .cctv::before{content:"";position:absolute;left:8%;top:22%;width:34%;height:24%;background:#4a504c;box-shadow:520px 20px 0 -12px #3a3f3b}
+  .cctv::after{content:"";position:absolute;left:46%;top:46%;width:4%;height:22%;background:#0c0d0c;border-radius:40% 40% 0 0}
+  .scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,#0000 0 2px,#00000038 2px 3px);pointer-events:none}
+  .green{position:absolute;inset:0;background:#2f5a3a26;mix-blend-mode:overlay}
+  .osd{position:absolute;font-family:var(--mono);color:#e9e4d8;font-size:clamp(9px,1.1vw,15px);letter-spacing:2px;text-shadow:0 0 6px #0008}
+  .rec{color:#ff3b30}.rec::before{content:"● "}
+  .brk{position:absolute;width:5%;aspect-ratio:1;border-color:#e9e4d8aa;border-style:solid}
+  .transcript{position:absolute;left:5%;bottom:13%;width:52%;background:#0E0F11e6;border:1px solid var(--edge);padding:1.4% 1.8%}
+  .transcript small{font-family:var(--mono);color:var(--amber);letter-spacing:2px;font-size:clamp(7px,.8vw,11px);display:block;margin-bottom:6px}
+  .transcript p{font-family:var(--mono);font-size:clamp(9px,1.1vw,15px);line-height:1.5}
+  .transcript p b{color:var(--red2);font-weight:600}
+  .redact{background:#e9e4d8;color:#e9e4d8}
+
+  /* ---------- C: dossier ---------- */
+  .desk{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 30%,#2b2620,#0e0c0a 75%)}
+  .folder{position:absolute;left:14%;top:10%;width:62%;height:78%;background:#c9a868;transform:rotate(-2deg);box-shadow:0 20px 60px #000c;border-radius:3px}
+  .folder::before{content:"";position:absolute;left:4%;top:-5%;width:24%;height:7%;background:#c9a868;border-radius:4px 4px 0 0}
+  .paper{position:absolute;left:5%;top:7%;right:9%;bottom:6%;background:#efe9da;color:#1c1c1c;padding:4%;transform:rotate(1.4deg);box-shadow:0 6px 16px #0006}
+  .paper h3{font-family:var(--title);font-weight:400;letter-spacing:4px;font-size:clamp(18px,3.2vw,46px);line-height:.95}
+  .paper .meta{font-family:var(--mono);font-size:clamp(7px,.85vw,12px);color:#555;margin:8px 0 14px;border-top:2px solid #1c1c1c;border-bottom:1px solid #1c1c1c;padding:4px 0;display:flex;justify-content:space-between}
+  .paper p{font-family:Georgia,serif;font-size:clamp(9px,1.2vw,17px);line-height:1.45;columns:2;column-gap:5%}
+  .rstamp{position:absolute;border:4px solid #b3261ecc;color:#b3261ecc;font-family:var(--title);letter-spacing:5px;font-size:clamp(14px,2.6vw,38px);padding:2px 14px;transform:rotate(-14deg)}
+  .clip{position:absolute;right:16%;top:6%;width:3%;height:16%;border:4px solid #9aa0a6;border-radius:10px;transform:rotate(8deg)}
+
+  /* ---------- quests ---------- */
+  .world{position:absolute;inset:0;background:linear-gradient(180deg,#38414e 0%,#566068 44%,#3a3e3b 45%,#262825 100%)}
+  .world::before{content:"";position:absolute;left:52%;top:18%;width:30%;height:27%;background:#4a5058;box-shadow:-420px 40px 0 -20px #444a50}
+  .qwrap{position:absolute;left:1.6%;top:20%;width:30%;display:flex;flex-direction:column;gap:14px;font-size:clamp(8px,.95vw,13px)}
+  /* vanilla look (approximation of the game's) */
+  .vq .t{display:flex;gap:6px;align-items:center;font-weight:600;color:#fff;text-shadow:0 1px 2px #000}
+  .vq .t i{width:12px;height:12px;border-radius:3px;background:#3b7bd6;display:block}
+  .vq .e{color:#e9e9e9;padding-left:18px;text-shadow:0 1px 2px #000}
+  .tagnote{position:absolute;right:2%;top:4%;width:33%;background:#0E0F11e6;border:1px solid var(--edge);padding:12px 14px;font-size:clamp(8px,.9vw,12px);color:var(--muted);line-height:1.5}
+  .tagnote b{color:var(--paper)}
+  /* A: case file card */
+  .qa{background:#0E0F11d9;border:1px solid var(--edge);border-left:3px solid var(--red);padding:8px 10px 9px}
+  .qa .k{display:flex;gap:6px;align-items:center;font-family:var(--mono);font-size:.78em;color:var(--muted);letter-spacing:1px;margin-bottom:3px}
+  .qa .k b{background:var(--amber);color:#111;padding:0 4px;font-weight:600}
+  .qa .t{font-family:var(--title);font-size:1.6em;letter-spacing:2px;line-height:1}
+  .qa .e{display:flex;gap:7px;align-items:center;margin-top:5px;color:var(--paper)}
+  .qa .e i{width:9px;height:9px;border:1px solid var(--muted);display:block;flex:none}
+  .qa .e.d{color:var(--muted);text-decoration:line-through} .qa .e.d i{background:var(--red);border-color:var(--red)}
+  .qa .m{height:3px;background:var(--edge);margin-top:8px;position:relative}.qa .m b{position:absolute;left:0;top:0;bottom:0;width:12%;background:var(--red)}
+  /* B: police tape header */
+  .qb .tape{display:inline-block;background:repeating-linear-gradient(-45deg,var(--amber) 0 14px,#111 14px 20px);padding:2px;transform:rotate(-2deg);margin-bottom:6px}
+  .qb .tape span{display:block;background:var(--amber);color:#111;font-family:var(--title);letter-spacing:3px;font-size:1.45em;padding:1px 10px}
+  .qb .e{color:var(--paper);padding:2px 0 2px 12px;border-left:2px solid var(--amber);margin-left:4px;text-shadow:0 1px 2px #000}
+  .qb .e.d{color:#bdb8ab99;text-decoration:line-through}
+  /* C: redacted file */
+  .qc{padding-left:12px;border-left:2px solid var(--red)}
+  .qc .k{font-family:var(--mono);font-size:.78em;color:var(--red2);letter-spacing:2px}
+  .qc .t{font-family:var(--title);font-size:1.6em;letter-spacing:3px;text-shadow:0 2px 0 #000}
+  .qc .e{font-family:var(--mono);color:var(--paper);margin-top:3px;text-shadow:0 1px 2px #000}
+  .qc .e::before{content:"> ";color:var(--red2)}
+  .qc .e.d{color:var(--muted)} .qc .e.d::before{content:"✓ ";color:var(--money)}
+
+  /* ---------- polish ---------- */
+  .grid3{max-width:1280px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .tile{background:var(--bg);border:1px solid #1d1f23;padding:22px;min-height:230px;position:relative}
+  .tile h4{font-family:var(--mono);font-weight:400;color:var(--amber);font-size:12px;letter-spacing:2px;margin-bottom:14px}
+  .menu{list-style:none;display:flex;flex-direction:column;gap:3px}
+  .menu li{font-family:var(--title);font-size:24px;letter-spacing:3px;color:var(--muted);padding:5px 12px}
+  /* v1 current */
+  .m1 li{border-left:3px solid var(--edge)} .m1 li.on{color:var(--paper);border-left-color:var(--red);background:linear-gradient(90deg,#B3261E55,transparent)}
+  /* v2 slide + index */
+  .m2 li{display:flex;gap:12px;align-items:baseline;padding-left:0}
+  .m2 li small{font-family:var(--mono);font-size:11px;color:#4a4d53;width:22px}
+  .m2 li.on{color:var(--paper);transform:translateX(10px)} .m2 li.on small{color:var(--red2)}
+  .m2 li.on::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--red),transparent);align-self:center;margin-left:6px}
+  /* v3 redaction bar */
+  .m3 li{position:relative} .m3 li.on{color:#0E0F11} .m3 li.on::before{content:"";position:absolute;left:4px;right:30%;top:18%;bottom:14%;background:var(--paper);z-index:0}
+  .m3 li span{position:relative;z-index:1}
+  .p1,.p2,.p3{padding:14px 16px;background:#16181C;border:1px solid var(--edge);font-size:13px;color:var(--muted);line-height:1.5}
+  .p1{border-top:3px solid var(--red)}
+  .p2{border:0;border-left:3px solid var(--red);background:linear-gradient(90deg,#16181C,#16181Cb0)}
+  .p3{background:#16181C;border:1px solid var(--edge);clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,0 100%)}
+  .ph{font-family:var(--title);color:var(--paper);letter-spacing:3px;font-size:20px;margin-bottom:6px;display:flex;gap:8px;align-items:center}
+  .ph b{font-family:var(--mono);font-size:10px;background:var(--amber);color:#111;padding:1px 5px;letter-spacing:1px}
+  .notes{max-width:1280px;margin:16px auto 0;color:var(--muted);font-size:13px;line-height:1.7}
+  .notes b{color:var(--paper)}
+  .two{max-width:1280px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .two .screen{max-width:none}
+</style>
+</head>
+<body>
+<h1>MOCKUP V2 · LOADING · QUESTS · POLISH</h1>
+<p class="sub">Pick one option per section (or mix). Everything stays in the same noir palette.</p>
+
+<h2>01 · LOADING SCREEN <span>three replacements for the current one</span></h2>
+
+<div class="opt"><b>A</b><span>EVIDENCE BOARD</span><em>cork board, pinned photos of the act's characters, red string, sticky-note tip</em></div>
+<div class="screen">
+  <div class="board"></div>
+  <div class="stencil" style="left:4%;top:5%;font-size:clamp(22px,4.4vw,62px)">HYLAND <span style="color:var(--red)">UNDERWORLD</span></div>
+  <div class="card" style="left:8%;top:26%;width:13%;transform:rotate(-5deg)"><div class="img"></div>VINCE MARLOW<br><span style="color:#777">handler</span></div>
+  <div class="card" style="left:38%;top:20%;width:13%;transform:rotate(3deg)"><div class="img"></div>BETH PENN<br><span style="color:#b3261e">rat?</span></div>
+  <div class="card" style="left:64%;top:30%;width:13%;transform:rotate(-2deg)"><div class="img"></div>LOS CUERVOS<br><span style="color:#777">unknown</span></div>
+  <div class="pin" style="left:14%;top:25%"></div><div class="pin" style="left:44%;top:19%"></div><div class="pin" style="left:70%;top:29%"></div>
+  <div class="string" style="left:14.5%;top:26%;width:31%;transform:rotate(-4deg)"></div>
+  <div class="string" style="left:44.5%;top:20%;width:27%;transform:rotate(9deg)"></div>
+  <div class="note" style="left:50%;top:64%;width:30%;transform:rotate(2deg)">Every deal someone sees goes in your file. Past 50, they set up checkpoints.</div>
+  <div class="vig"></div><div class="grain"></div>
+  <div class="stat">LOADING WORLD · 58%</div><div class="bar"><i></i></div>
+</div>
+
+<div class="opt"><b>B</b><span>SURVEILLANCE FEED</span><em>CCTV camera over the town, REC + timestamp, tip as an intercepted call transcript</em></div>
+<div class="screen">
+  <div class="cctv"></div><div class="green"></div><div class="scan"></div>
+  <div class="brk" style="left:3%;top:5%;border-width:2px 0 0 2px"></div><div class="brk" style="right:3%;top:5%;border-width:2px 2px 0 0"></div>
+  <div class="brk" style="left:3%;bottom:8%;border-width:0 0 2px 2px"></div><div class="brk" style="right:3%;bottom:8%;border-width:0 2px 2px 0"></div>
+  <div class="osd rec" style="left:5%;top:7%">REC</div>
+  <div class="osd" style="right:5%;top:7%">CAM 04 · WESTVILLE</div>
+  <div class="osd" style="left:5%;top:12%;color:var(--muted)">2026-12-04 23:41:07</div>
+  <div class="osd" style="right:5%;top:12%;font-family:var(--title);font-size:clamp(16px,2.4vw,34px);letter-spacing:4px">HYLAND <span style="color:var(--red2)">UNDERWORLD</span></div>
+  <div class="transcript"><small>INTERCEPTED CALL · CASE #03</small>
+    <p><b>VINCE:</b> Every deal someone sees goes in your file. Past fifty, they put up <span class="redact">checkpoints</span> checkpoints.</p></div>
+  <div class="vig"></div><div class="grain"></div>
+  <div class="stat" style="color:#e9e4d8aa">BUFFERING FEED · 58%</div><div class="bar"><i></i></div>
+</div>
+
+<div class="opt"><b>C</b><span>CASE DOSSIER</span><em>manila folder on a desk, newspaper-style story headline, red stamp</em></div>
+<div class="screen">
+  <div class="desk"></div>
+  <div class="folder"><div class="paper">
+    <h3>RAT IN THE<br>RANKS</h3>
+    <div class="meta"><span>HYLAND GAZETTE · LATE EDITION</span><span>ACT 2 · THE RAT</span></div>
+    <p>Police sources confirm a local buyer has been feeding names to investigators. Every deal someone sees goes in a file. Past fifty, officers begin setting up checkpoints across town. The informant's identity remains unknown.</p>
+  </div><div class="rstamp" style="right:6%;bottom:12%">CONFIDENTIAL</div><div class="clip"></div></div>
+  <div class="vig"></div><div class="grain"></div>
+  <div class="stat">LOADING WORLD · 58%</div><div class="bar"><i></i></div>
+</div>
+<p class="notes">The headline and photos can change per act (Act 1 Fresh Blood, Act 2 The Rat, Act 3 Outsiders…), so the loading screen also tells the story.</p>
+
+<h2>02 · MOD QUESTS ON THE HUD <span>vanilla quest (top) stays as the game draws it; the mod quest (below) looks different</span></h2>
+
+<div class="opt"><b>A</b><span>CASE FILE CARD</span><em>dark card, red edge, amber act tag, checkbox entries, mini Case File bar</em></div>
+<div class="screen">
+  <div class="world"></div>
+  <div class="qwrap">
+    <div class="vq"><div class="t"><i></i>Deal for the Cartel</div><div class="e">Deliver 20 units to Westville</div></div>
+    <div class="qa"><div class="k"><b>HU</b>ACT 2 · STORY</div><div class="t">THE RAT</div>
+      <div class="e d"><i></i>Wait for Vince's intel</div><div class="e"><i></i>Name the rat</div><div class="m"><b></b></div></div>
+  </div>
+  <div class="tagnote"><b>Strongest separation.</b> Reads as "case file" at a glance. The bar under it is the Case File level.</div>
+</div>
+
+<div class="two" style="margin-top:14px">
+  <div>
+    <div class="opt" style="margin-top:8px"><b>B</b><span>POLICE TAPE</span><em>amber tape header</em></div>
+    <div class="screen">
+      <div class="world"></div>
+      <div class="qwrap" style="width:44%">
+        <div class="vq"><div class="t"><i></i>Deal for the Cartel</div><div class="e">Deliver 20 units to Westville</div></div>
+        <div class="qb"><div class="tape"><span>THE RAT</span></div><div class="e d">Wait for Vince's intel</div><div class="e">Name the rat</div></div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="opt" style="margin-top:8px"><b>C</b><span>CLASSIFIED LOG</span><em>red rule, typewriter entries</em></div>
+    <div class="screen">
+      <div class="world"></div>
+      <div class="qwrap" style="width:44%">
+        <div class="vq"><div class="t"><i></i>Deal for the Cartel</div><div class="e">Deliver 20 units to Westville</div></div>
+        <div class="qc"><div class="k">// HYLAND UNDERWORLD · ACT 2</div><div class="t">THE RAT</div><div class="e d">Wait for Vince's intel</div><div class="e">Name the rat</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="notes">Also for mod quests: the journal entry gets the same marker, map waypoints for story steps use a red diamond instead of the game's icon, and completing a story step flashes a short red "CASE UPDATED" banner.</p>
+
+<h2>03 · POLISH <span>smoothing options for menus and panels</span></h2>
+<div class="opt"><b>MENU</b><span>BUTTON HOVER</span><em>hover state shown on "SETTINGS"</em></div>
+<div class="grid3">
+  <div class="tile"><h4>V1 · CURRENT (red wash + bar)</h4><ul class="menu m1"><li>CONTINUE</li><li>NEW GAME</li><li class="on">SETTINGS</li><li>QUIT</li></ul></div>
+  <div class="tile"><h4>V2 · INDEX + SLIDE + RULE</h4><ul class="menu m2"><li><small>01</small>CONTINUE</li><li><small>02</small>NEW GAME</li><li class="on"><small>03</small>SETTINGS</li><li><small>04</small>QUIT</li></ul></div>
+  <div class="tile"><h4>V3 · REDACTION HIGHLIGHT</h4><ul class="menu m3"><li><span>CONTINUE</span></li><li><span>NEW GAME</span></li><li class="on"><span>SETTINGS</span></li><li><span>QUIT</span></li></ul></div>
+</div>
+<div class="opt"><b>PANEL</b><span>PANEL FRAME</span><em>used by every dialog / sub-screen</em></div>
+<div class="grid3">
+  <div class="tile"><h4>P1 · CURRENT (red top stripe)</h4><div class="p1"><div class="ph"><b>SAVES</b>CONTINUE</div>Panel with a 3px red stripe on top and a 1px edge.</div></div>
+  <div class="tile"><h4>P2 · SIDE RAIL, NO BOX</h4><div class="p2"><div class="ph"><b>SAVES</b>CONTINUE</div>Lighter feel. Red rail on the left, fades to the right, no outline.</div></div>
+  <div class="tile"><h4>P3 · CUT CORNER FILE</h4><div class="p3"><div class="ph"><b>SAVES</b>CONTINUE</div>Folder-like clipped corner, same colours. More "case file".</div></div>
+</div>
+<p class="notes"><b>Smoothing applied regardless of choice:</b> 150 ms fade + 8 px slide when screens open/close, hover colour fades instead of snapping, one 8 px spacing grid for all panels, consistent title sizes (screen titles 40, panel titles 28, body 16), and Impact for titles only.</p>
+</body>
+</html>

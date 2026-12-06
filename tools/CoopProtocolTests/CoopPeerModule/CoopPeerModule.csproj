@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../src/HylandUnderworld/Net/Net.cs" Link="Net/Net.cs" />
+    <Compile Include="../../../src/HylandUnderworld/NpcMessaging.cs" Link="NpcMessaging.cs" />
+    <Compile Include="../../../src/HylandUnderworld/LabBridge.cs" Link="LabBridge.cs" />
+    <Compile Include="../../../src/HylandUnderworld/Net/StorySync.cs" Link="Net/StorySync.cs" />
+    <Compile Include="../../../src/HylandUnderworld/Net/JobsRaidsSync.cs" Link="Net/JobsRaidsSync.cs" />
+    <Compile Include="../../../src/HylandUnderworld/Net/CashSync.cs" Link="Net/CashSync.cs" />
+    <Compile Include="../../../src/HylandUnderworld/StoryState.cs" Link="StoryState.cs" />
+    <Compile Include="../../../src/HylandUnderworld/Features/FeatureTransactions.cs" Link="Features/FeatureTransactions.cs" />
+    <Compile Include="../../../src/HylandUnderworld/Lab/PlugNpcs.cs" Link="Lab/PlugNpcs.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,33 @@
+# Build artifacts
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.pdb
+
+# Release & installer staging artifacts
+dist/
+installer/publish/
+installer/**/payload.zip
+installer/**/bundled_version.txt
+*.zip
+*.exe
+!installer/**/Assets/*.ico
+
+# Local logs, dumps, and test artifacts
+*.log
+backups/
+shots/
+api/
+anti-slop/
+memory/
+docs/verification/*/
+
+# Local agent handoff & scratch prompts
+HANDOFF*.md
+TASK_*.md
+TEST_PLAN_CHATGPT.md
+COOP_PLAYTEST_CHECKLIST.md
+tools/*.txt
+tools/fulltest-process.json

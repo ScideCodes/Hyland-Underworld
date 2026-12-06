@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>false</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>HylandUnderworld-Setup</AssemblyName>
+    <RootNamespace>HylandUnderworld.Installer</RootNamespace>
+    <Version>0.2.0</Version>
+    <AssemblyTitle>Hyland Underworld Setup</AssemblyTitle>
+    <Product>Hyland Underworld Installer</Product>
+    <Authors>ScideCodes</Authors>
+  </PropertyGroup>
+
+  <ItemGroup Condition="Exists('payload.zip')">
+    <EmbeddedResource Include="payload.zip" LogicalName="HylandUnderworld.Installer.payload.zip" />
+  </ItemGroup>
+  <ItemGroup Condition="Exists('bundled_version.txt')">
+    <EmbeddedResource Include="bundled_version.txt" LogicalName="HylandUnderworld.Installer.bundled_version.txt" />
+  </ItemGroup>
+
+</Project>

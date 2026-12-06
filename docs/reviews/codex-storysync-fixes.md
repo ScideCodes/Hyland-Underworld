@@ -1,0 +1,9 @@
+- Captured dialogue signatures in callbacks — [InPerson.cs:256](../../src/HylandUnderworld/InPerson.cs#L256).
+- Disabled native text networking in co-op; preserved solo setting — [VinceNpc.cs:40](../../src/HylandUnderworld/VinceNpc.cs#L40).
+- Routed restored phone responses through validated host requests; guarded consequential handlers in Act1–6, SideEvents, and PlugNpcs — [VinceNpc.cs:56](../../src/HylandUnderworld/VinceNpc.cs#L56).
+- Removed recurring guest rebuilds; refreshes require changed presentation and idle dialogue — [StorySync.cs:193](../../src/HylandUnderworld/Net/StorySync.cs#L193).
+- Changed engagement gate to `Places.AnyPlayerNear(n.Position, 22f)` — [InPerson.cs:177](../../src/HylandUnderworld/InPerson.cs#L177).
+- Queued snapshots until load completion — [StorySync.cs:124](../../src/HylandUnderworld/Net/StorySync.cs#L124), [Core.cs:48](../../src/HylandUnderworld/Core.cs#L48).
+- Applied shared lobby-host validation to snapshot, actor, and text receivers — [JobsRaidsSync.cs:29](../../src/HylandUnderworld/Net/JobsRaidsSync.cs#L29).
+- Added `hu_plug` to Autotest — [Autotest.cs:87](../../src/HylandUnderworld/Autotest.cs#L87).
+- Static checks passed; `Net/Net.cs` unchanged. **Not run:** build, game, or solo regression, as instructed.
