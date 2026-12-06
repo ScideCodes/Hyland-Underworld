@@ -130,6 +130,8 @@ public partial class MainWindow : Window
         }
 
         string shortVer = selected.TagName.TrimStart('v').Split('-')[0];
+        Stage1TitleText.Text = $"1. MelonLoader {selected.MelonLoaderVersion} + .NET {selected.DotNetRuntimeVersion} Runtime";
+        Stage2TitleText.Text = $"2. S1API Modding Framework ({selected.S1ApiVersion})";
         Stage3TitleText.Text = $"3. Hyland Underworld Mod (v{shortVer})";
 
         string gameDir = GameDirTextBox.Text.Trim();

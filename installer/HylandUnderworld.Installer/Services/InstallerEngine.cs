@@ -8,7 +8,7 @@ using HylandUnderworld.Installer.Models;
 
 namespace HylandUnderworld.Installer.Services;
 
-/// <summary>Builds install plans, extracts dependencies before mod files in explicit phases, and cleanly uninstalls.</summary>
+/// <summary>Executes ordered installation (matching MelonLoader + .NET -> S1API -> Hyland Underworld) and clean uninstall.</summary>
 public sealed class InstallerEngine
 {
     private const string ReceiptRelativePath = @"UserData\HylandUnderworld.install.json";
@@ -18,7 +18,6 @@ public sealed class InstallerEngine
         InstallPhase Phase,
         string TargetRelativePath);
 
-    /// <summary>Builds a human-readable step-by-step plan showing exact components and destinations.</summary>
     public static InstallPlan BuildPlan(string gameDir, ReleaseOption release)
     {
         string normalized = string.IsNullOrWhiteSpace(gameDir) ? "<Select Schedule I folder>" : gameDir.Trim();
@@ -27,33 +26,26 @@ public sealed class InstallerEngine
             new()
             {
                 Phase = InstallPhase.CoreLoader,
-                StepLabel = "STEP 1 · REQUIRED CORE",
-                ComponentName = "MelonLoader 0.7.3 + Bundled .NET 6.0.36 Runtime",
-                DestinationSummary =
-                    $"{Path.Combine(normalized, "version.dll")}\n" +
-                    $"{Path.Combine(normalized, "MelonLoader")} (+ hostfxr .NET 6.0.36)\n" +
-                    $"{Path.Combine(normalized, "UserData", "Loader.cfg")} (hostfxr_path_override)",
-                DetailNote = "Bootstraps IL2CPP modding and configures Loader.cfg for the private runtime."
+                StepLabel = "STEP 1 · CORE",
+                ComponentName = $"MelonLoader {release.MelonLoaderVersion} + .NET {release.DotNetRuntimeVersion} Runtime",
+                DestinationSummary = "version.dll, MelonLoader\\, UserData\\Loader.cfg",
+                DetailNote = "Downloads exact matching MelonLoader & .NET if not bundled."
             },
             new()
             {
                 Phase = InstallPhase.S1ApiFramework,
-                StepLabel = "STEP 2 · REQUIRED API",
-                ComponentName = "S1API Framework (Il2Cpp)",
-                DestinationSummary =
-                    $"{Path.Combine(normalized, "Plugins", "S1APILoader.MelonLoader.dll")}\n" +
-                    $"{Path.Combine(normalized, "Mods", "S1API.Il2Cpp.MelonLoader.dll")}",
-                DetailNote = "Also renames any active S1API.Mono.MelonLoader.dll to .disabled to avoid conflicts."
+                StepLabel = "STEP 2 · API",
+                ComponentName = $"S1API Modding Framework ({release.S1ApiVersion})",
+                DestinationSummary = "Plugins\\, Mods\\S1API.Il2Cpp.MelonLoader.dll",
+                DetailNote = "Disables S1API.Mono.MelonLoader.dll if present."
             },
             new()
             {
                 Phase = InstallPhase.ModPackage,
                 StepLabel = "STEP 3 · MOD",
-                ComponentName = $"Hyland Underworld ({release.TagName})",
-                DestinationSummary =
-                    $"{Path.Combine(normalized, "Mods", "HylandUnderworld.dll")}\n" +
-                    $"{Path.Combine(normalized, ReceiptRelativePath)}",
-                DetailNote = $"Target compatibility: {release.TargetGameVersion}."
+                ComponentName = $"Hyland Underworld Mod ({release.TagName})",
+                DestinationSummary = "Mods\\HylandUnderworld.dll",
+                DetailNote = $"Target: {release.TargetGameVersion}."
             }
         };
 
@@ -89,7 +81,7 @@ public sealed class InstallerEngine
         }
     }
 
-    /// <summary>Installs Stage 1 (Core Loader + .NET) -> Stage 2 (S1API) -> Stage 3 (HylandUnderworld.dll).</summary>
+    /// <summary>Installs exact matching MelonLoader + .NET -> S1API -> HylandUnderworld.dll in sequence.</summary>
     public async Task<InstallResult> InstallAsync(
         string gameDir,
         ReleaseOption release,
@@ -113,8 +105,8 @@ public sealed class InstallerEngine
         {
             progress?.Report(new InstallProgressUpdate
             {
-                Percent = 10,
-                StatusText = "Opening bundled offline package...",
+                Percent = 5,
+                StatusText = "Opening offline bundle...",
                 LogLine = $"Source: Embedded offline payload ({release.TagName})"
             });
             archiveStream = GitHubReleaseService.OpenEmbeddedPayloadStream();
@@ -126,50 +118,161 @@ public sealed class InstallerEngine
         }
 
         await using (archiveStream)
-        using (var archive = new ZipArchive(archiveStream, ZipArchiveMode.Read, leaveOpen: false))
+        using (var modArchive = new ZipArchive(archiveStream, ZipArchiveMode.Read, leaveOpen: false))
         {
-            PackageManifest? manifest = ReadJsonEntry<PackageManifest>(archive, "MANIFEST.json");
-            string modVersion = manifest?.ModVersion is { Length: > 0 } mv
-                ? mv
-                : ReadTextEntry(archive, "VERSION.txt") ?? release.TagName;
-            string? configTemplate = ReadTextEntry(archive, "config/Loader.cfg");
+            PackageManifest? manifest = ReadJsonEntry<PackageManifest>(modArchive, "MANIFEST.json");
+            string modVersion = !string.IsNullOrWhiteSpace(manifest?.ModVersion)
+                ? manifest.ModVersion
+                : ReadTextEntry(modArchive, "VERSION.txt") ?? release.TagName;
+            string mlVersion = !string.IsNullOrWhiteSpace(manifest?.MelonLoaderVersion)
+                ? manifest.MelonLoaderVersion
+                : release.MelonLoaderVersion;
+            string dnVersion = !string.IsNullOrWhiteSpace(manifest?.DotNetRuntimeVersion)
+                ? manifest.DotNetRuntimeVersion
+                : release.DotNetRuntimeVersion;
+            string? configTemplate = ReadTextEntry(modArchive, "config/Loader.cfg");
 
-            List<PlannedArchiveEntry> entries = ClassifyArchiveEntries(archive);
-            if (entries.Count == 0)
+            List<PlannedArchiveEntry> modArchiveEntries = ClassifyArchiveEntries(modArchive);
+            List<PlannedArchiveEntry> bundledCore = modArchiveEntries.Where(e => e.Phase == InstallPhase.CoreLoader).ToList();
+            List<PlannedArchiveEntry> frameworkEntries = modArchiveEntries.Where(e => e.Phase == InstallPhase.S1ApiFramework).ToList();
+            List<PlannedArchiveEntry> modEntries = modArchiveEntries.Where(e => e.Phase == InstallPhase.ModPackage).ToList();
+
+            bool archiveHasMelonLoader = bundledCore.Any(e => e.TargetRelativePath.Equals("version.dll", StringComparison.OrdinalIgnoreCase));
+            bool archiveHasDotNet = bundledCore.Any(e =>
+                e.TargetRelativePath.Contains(Path.Combine("host", "fxr", dnVersion), StringComparison.OrdinalIgnoreCase));
+
+            var installedRelPaths = new List<string>(800);
+            int coreCount = 0;
+
+            // ---------------- Stage 1: Matching MelonLoader + Matching .NET Runtime ----------------
+            ReportPhase(progress, InstallPhase.CoreLoader, 20,
+                $"Step 1/3 · Installing MelonLoader {mlVersion} + .NET {dnVersion}...",
+                $"Stage 1/3: MelonLoader {mlVersion} + .NET {dnVersion} -> {fullGameDir}");
+
+            if (archiveHasMelonLoader && archiveHasDotNet)
             {
-                throw new InvalidOperationException("Archive contains no installable payload files.");
+                await ExtractEntriesAsync(
+                    bundledCore.Select(e => (e.Entry, e.TargetRelativePath)).ToList(),
+                    fullGameDir,
+                    installedRelPaths,
+                    progress,
+                    InstallPhase.CoreLoader,
+                    startPct: 22,
+                    endPct: 68,
+                    statusLabel: $"Step 1/3 · Extracting MelonLoader {mlVersion} + .NET {dnVersion}...",
+                    ct: ct).ConfigureAwait(false);
+                coreCount = bundledCore.Count;
+            }
+            else
+            {
+                // Clean old loader runtime folders before swapping MelonLoader / .NET versions cleanly
+                CleanRuntimeSubfoldersForFreshCore(fullGameDir);
+
+                // 1A. Download & extract exact MelonLoader version
+                string mlUrl = GitHubReleaseService.GetMelonLoaderDownloadUrl(mlVersion, manifest?.MelonLoaderUrl ?? release.MelonLoaderUrl);
+                string mlZipPath = await releaseService.DownloadDependencyZipAsync(
+                    mlUrl,
+                    $"MelonLoader-{mlVersion}-x64.zip",
+                    $"MelonLoader {mlVersion}",
+                    progress,
+                    startPct: 20,
+                    endPct: 35,
+                    ct: ct).ConfigureAwait(false);
+
+                await using (var mlFs = new FileStream(mlZipPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                using (var mlZip = new ZipArchive(mlFs, ZipArchiveMode.Read, leaveOpen: false))
+                {
+                    var mlFiles = mlZip.Entries
+                        .Where(e => !string.IsNullOrEmpty(e.Name))
+                        .Select(e => (e, e.FullName.Replace('/', Path.DirectorySeparatorChar)))
+                        .ToList();
+
+                    await ExtractEntriesAsync(
+                        mlFiles,
+                        fullGameDir,
+                        installedRelPaths,
+                        progress,
+                        InstallPhase.CoreLoader,
+                        startPct: 35,
+                        endPct: 48,
+                        statusLabel: $"Step 1/3 · Extracting MelonLoader {mlVersion}...",
+                        ct: ct).ConfigureAwait(false);
+                    coreCount += mlFiles.Count;
+                }
+
+                // 1B. Download & extract exact .NET runtime version into MelonLoader\dotnet\
+                string dnUrl = GitHubReleaseService.GetDotNetRuntimeDownloadUrl(dnVersion, manifest?.DotNetRuntimeUrl ?? release.DotNetRuntimeUrl);
+                string dnZipPath = await releaseService.DownloadDependencyZipAsync(
+                    dnUrl,
+                    $"dotnet-runtime-{dnVersion}-win-x64.zip",
+                    $".NET {dnVersion} Runtime",
+                    progress,
+                    startPct: 48,
+                    endPct: 62,
+                    ct: ct).ConfigureAwait(false);
+
+                string dotNetRoot = Path.Combine(fullGameDir, "MelonLoader", "dotnet");
+                if (Directory.Exists(dotNetRoot))
+                {
+                    Directory.Delete(dotNetRoot, recursive: true);
+                }
+
+                await using (var dnFs = new FileStream(dnZipPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                using (var dnZip = new ZipArchive(dnFs, ZipArchiveMode.Read, leaveOpen: false))
+                {
+                    var dnFiles = dnZip.Entries
+                        .Where(e => !string.IsNullOrEmpty(e.Name))
+                        .Select(e => (e, Path.Combine("MelonLoader", "dotnet", e.FullName.Replace('/', Path.DirectorySeparatorChar))))
+                        .ToList();
+
+                    await ExtractEntriesAsync(
+                        dnFiles,
+                        fullGameDir,
+                        installedRelPaths,
+                        progress,
+                        InstallPhase.CoreLoader,
+                        startPct: 62,
+                        endPct: 70,
+                        statusLabel: $"Step 1/3 · Extracting .NET {dnVersion} runtime...",
+                        ct: ct).ConfigureAwait(false);
+                    coreCount += dnFiles.Count;
+                }
             }
 
-            var installedRelPaths = new List<string>(entries.Count + 2);
-            int total = entries.Count;
-            int done = 0;
+            string hostFxrOverride = ConfigureLoaderCfg(fullGameDir, dnVersion, configTemplate, installedRelPaths, progress);
 
-            var coreEntries = entries.Where(e => e.Phase == InstallPhase.CoreLoader).ToList();
-            var frameworkEntries = entries.Where(e => e.Phase == InstallPhase.S1ApiFramework).ToList();
-            var modEntries = entries.Where(e => e.Phase == InstallPhase.ModPackage).ToList();
+            // ---------------- Stage 2: S1API Framework ----------------
+            ReportPhase(progress, InstallPhase.S1ApiFramework, 73,
+                $"Step 2/3 · Installing S1API ({frameworkEntries.Count} files)...",
+                $"Stage 2/3: S1API -> {Path.Combine(fullGameDir, "Plugins")} & {Path.Combine(fullGameDir, "Mods")}");
 
-            // Stage 1: MelonLoader + bundled .NET 6.0.36 runtime + Loader.cfg
-            ReportPhaseHeader(progress, InstallPhase.CoreLoader, 22,
-                $"Stage 1/3 — Installing MelonLoader + .NET 6.0.36 ({coreEntries.Count} files)",
-                $"Installing MelonLoader + .NET runtime -> {Path.Combine(fullGameDir, "MelonLoader")} & version.dll");
-
-            done = await ExtractPhaseEntriesAsync(coreEntries, fullGameDir, installedRelPaths, progress, 22, 68, done, total, ct).ConfigureAwait(false);
-            string hostFxrOverride = ConfigureLoaderCfg(fullGameDir, configTemplate, installedRelPaths, progress);
-
-            // Stage 2: S1API Framework
-            ReportPhaseHeader(progress, InstallPhase.S1ApiFramework, 70,
-                $"Stage 2/3 — Installing S1API Framework ({frameworkEntries.Count} files)",
-                $"Installing S1API (Il2Cpp) -> {Path.Combine(fullGameDir, "Plugins")} & {Path.Combine(fullGameDir, "Mods")}");
-
-            done = await ExtractPhaseEntriesAsync(frameworkEntries, fullGameDir, installedRelPaths, progress, 70, 86, done, total, ct).ConfigureAwait(false);
+            await ExtractEntriesAsync(
+                frameworkEntries.Select(e => (e.Entry, e.TargetRelativePath)).ToList(),
+                fullGameDir,
+                installedRelPaths,
+                progress,
+                InstallPhase.S1ApiFramework,
+                startPct: 73,
+                endPct: 86,
+                statusLabel: "Step 2/3 · Installing S1API Framework...",
+                ct: ct).ConfigureAwait(false);
             DisableMonoS1Api(fullGameDir, progress);
 
-            // Stage 3: Hyland Underworld Mod + Receipt
-            ReportPhaseHeader(progress, InstallPhase.ModPackage, 88,
-                $"Stage 3/3 — Installing Hyland Underworld {modVersion} ({modEntries.Count} files)",
-                $"Installing mod -> {Path.Combine(fullGameDir, "Mods", "HylandUnderworld.dll")}");
+            // ---------------- Stage 3: Hyland Underworld Mod ----------------
+            ReportPhase(progress, InstallPhase.ModPackage, 88,
+                $"Step 3/3 · Installing Hyland Underworld {modVersion}...",
+                $"Stage 3/3: Hyland Underworld -> {Path.Combine(fullGameDir, "Mods", "HylandUnderworld.dll")}");
 
-            await ExtractPhaseEntriesAsync(modEntries, fullGameDir, installedRelPaths, progress, 88, 97, done, total, ct).ConfigureAwait(false);
+            await ExtractEntriesAsync(
+                modEntries.Select(e => (e.Entry, e.TargetRelativePath)).ToList(),
+                fullGameDir,
+                installedRelPaths,
+                progress,
+                InstallPhase.ModPackage,
+                startPct: 88,
+                endPct: 98,
+                statusLabel: "Step 3/3 · Installing Hyland Underworld...",
+                ct: ct).ConfigureAwait(false);
 
             string modDllPath = Path.Combine(fullGameDir, "Mods", "HylandUnderworld.dll");
             if (!File.Exists(modDllPath))
@@ -182,7 +285,7 @@ public sealed class InstallerEngine
                 && !string.Equals(manifest.ModSha256, modSha, StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException(
-                    $"SHA-256 verification failed for HylandUnderworld.dll (expected {manifest.ModSha256}, got {modSha}).");
+                    $"SHA-256 mismatch on HylandUnderworld.dll (expected {manifest.ModSha256}, got {modSha}).");
             }
 
             WriteReceipt(fullGameDir, modVersion, release, modSha, installedRelPaths);
@@ -190,9 +293,9 @@ public sealed class InstallerEngine
             {
                 ActivePhase = InstallPhase.ModPackage,
                 Percent = 100,
-                StatusText = $"Installed Hyland Underworld {modVersion}",
+                StatusText = "Done! Launch Schedule I from Steam.",
                 LogLine = $"Verified Mods\\HylandUnderworld.dll SHA-256: {modSha}\n" +
-                          $"Wrote install receipt: {Path.Combine(fullGameDir, ReceiptRelativePath)}\n" +
+                          $"MelonLoader {mlVersion} + .NET {dnVersion} configured.\n" +
                           $"Saves untouched: {GameLocator.DefaultSavesNote}"
             });
 
@@ -200,7 +303,7 @@ public sealed class InstallerEngine
             {
                 ModVersion = modVersion,
                 GameDir = fullGameDir,
-                CoreFilesCount = coreEntries.Count,
+                CoreFilesCount = coreCount,
                 FrameworkFilesCount = frameworkEntries.Count,
                 ModFilesCount = modEntries.Count,
                 ModSha256 = modSha,
@@ -209,7 +312,6 @@ public sealed class InstallerEngine
         }
     }
 
-    /// <summary>Removes installed loader, S1API, and mod files cleanly without touching game saves.</summary>
     public Task<int> UninstallAsync(
         string gameDir,
         IProgress<InstallProgressUpdate>? progress,
@@ -257,7 +359,7 @@ public sealed class InstallerEngine
                     progress?.Report(new InstallProgressUpdate
                     {
                         Percent = pct,
-                        StatusText = $"Removed {targets[i]}",
+                        StatusText = $"Removing {targets[i]}...",
                         LogLine = $"Removed directory: {fullTarget}"
                     });
                 }
@@ -268,7 +370,7 @@ public sealed class InstallerEngine
                     progress?.Report(new InstallProgressUpdate
                     {
                         Percent = pct,
-                        StatusText = $"Removed {targets[i]}",
+                        StatusText = $"Removing {targets[i]}...",
                         LogLine = $"Removed file: {fullTarget}"
                     });
                 }
@@ -277,11 +379,23 @@ public sealed class InstallerEngine
             progress?.Report(new InstallProgressUpdate
             {
                 Percent = 100,
-                StatusText = removed > 0 ? $"Uninstalled ({removed} items removed)" : "Nothing to uninstall",
+                StatusText = removed > 0 ? $"Uninstalled ({removed} items removed)." : "Nothing to remove.",
                 LogLine = $"Uninstall complete. Your saves were untouched: {GameLocator.DefaultSavesNote}"
             });
             return removed;
         }, ct);
+    }
+
+    private static void CleanRuntimeSubfoldersForFreshCore(string fullGameDir)
+    {
+        foreach (string sub in new[] { "Dependencies", "Documentation", "net35", "net472", "net6", "dotnet" })
+        {
+            string dir = Path.Combine(fullGameDir, "MelonLoader", sub);
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
     }
 
     private static List<PlannedArchiveEntry> ClassifyArchiveEntries(ZipArchive archive)
@@ -345,26 +459,26 @@ public sealed class InstallerEngine
         return InstallPhase.ModPackage;
     }
 
-    private static async Task<int> ExtractPhaseEntriesAsync(
-        List<PlannedArchiveEntry> phaseEntries,
+    private static async Task ExtractEntriesAsync(
+        List<(ZipArchiveEntry Entry, string RelativePath)> items,
         string fullGameDir,
         List<string> installedRelPaths,
         IProgress<InstallProgressUpdate>? progress,
+        InstallPhase phase,
         int startPct,
         int endPct,
-        int doneSoFar,
-        int totalFiles,
+        string statusLabel,
         CancellationToken ct)
     {
-        int count = phaseEntries.Count;
+        int count = items.Count;
         for (int i = 0; i < count; i++)
         {
             ct.ThrowIfCancellationRequested();
-            PlannedArchiveEntry item = phaseEntries[i];
-            string destination = Path.GetFullPath(Path.Combine(fullGameDir, item.TargetRelativePath));
+            (ZipArchiveEntry entry, string relPath) = items[i];
+            string destination = Path.GetFullPath(Path.Combine(fullGameDir, relPath));
             if (!destination.StartsWith(fullGameDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException($"Unsafe archive path blocked: {item.TargetRelativePath}");
+                throw new InvalidOperationException($"Unsafe archive path blocked: {relPath}");
             }
 
             string? parent = Path.GetDirectoryName(destination);
@@ -373,44 +487,35 @@ public sealed class InstallerEngine
                 Directory.CreateDirectory(parent);
             }
 
-            await using (Stream src = item.Entry.Open())
+            await using (Stream src = entry.Open())
             await using (var dst = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
             {
                 await src.CopyToAsync(dst, ct).ConfigureAwait(false);
             }
 
-            installedRelPaths.Add(item.TargetRelativePath);
-            doneSoFar++;
+            installedRelPaths.Add(relPath);
 
-            if (item.Phase != InstallPhase.CoreLoader || i == 0 || i == count - 1 || i % 25 == 0)
+            if (phase != InstallPhase.CoreLoader || i == 0 || i == count - 1 || i % 30 == 0)
             {
                 int pct = count == 0 ? endPct : startPct + (int)((i + 1) * (double)(endPct - startPct) / count);
-                string? logLine = item.Phase == InstallPhase.CoreLoader
+                string? logLine = phase == InstallPhase.CoreLoader
                     ? (i == 0 ? $"  Writing -> {destination}" : null)
                     : $"  Writing -> {destination}";
 
-                string statusLabel = item.Phase switch
-                {
-                    InstallPhase.CoreLoader => $"Step 1/3 · Installing MelonLoader + .NET ({doneSoFar}/{totalFiles})",
-                    InstallPhase.S1ApiFramework => $"Step 2/3 · Installing S1API ({i + 1}/{count})",
-                    _ => "Step 3/3 · Installing Hyland Underworld..."
-                };
-
                 progress?.Report(new InstallProgressUpdate
                 {
-                    ActivePhase = item.Phase,
+                    ActivePhase = phase,
                     Percent = pct,
                     StatusText = statusLabel,
                     LogLine = logLine
                 });
             }
         }
-
-        return doneSoFar;
     }
 
     private static string ConfigureLoaderCfg(
         string fullGameDir,
+        string requestedDotNetVer,
         string? configTemplate,
         List<string> installedRelPaths,
         IProgress<InstallProgressUpdate>? progress)
@@ -421,7 +526,11 @@ public sealed class InstallerEngine
             return string.Empty;
         }
 
-        string? versionDir = Directory.GetDirectories(fxrRoot).OrderByDescending(d => d).FirstOrDefault();
+        string preferred = Path.Combine(fxrRoot, requestedDotNetVer);
+        string? versionDir = Directory.Exists(preferred)
+            ? preferred
+            : Directory.GetDirectories(fxrRoot).OrderByDescending(d => d).FirstOrDefault();
+
         if (versionDir is null)
         {
             return string.Empty;
@@ -459,8 +568,8 @@ public sealed class InstallerEngine
         progress?.Report(new InstallProgressUpdate
         {
             ActivePhase = InstallPhase.CoreLoader,
-            Percent = 69,
-            StatusText = "Configured Loader.cfg private .NET override",
+            Percent = 72,
+            StatusText = "Step 1/3 · Configured .NET runtime path",
             LogLine = $"  Configured -> {cfgPath} (hostfxr_path_override = \"{overridePath}\")"
         });
         return overridePath;
@@ -480,7 +589,7 @@ public sealed class InstallerEngine
         {
             ActivePhase = InstallPhase.S1ApiFramework,
             Percent = 87,
-            StatusText = "Disabled conflicting Mono S1API build",
+            StatusText = "Step 2/3 · Disabled conflicting S1API Mono DLL",
             LogLine = $"  Renamed -> {mono} to S1API.Mono.MelonLoader.dll.disabled"
         });
     }
@@ -510,7 +619,7 @@ public sealed class InstallerEngine
         File.WriteAllText(receiptPath, json, Encoding.UTF8);
     }
 
-    private static void ReportPhaseHeader(
+    private static void ReportPhase(
         IProgress<InstallProgressUpdate>? progress,
         InstallPhase phase,
         int percent,

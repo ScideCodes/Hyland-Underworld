@@ -14,7 +14,12 @@ public sealed class ReleaseOption
     public string Id { get; init; } = string.Empty;
     public string TagName { get; init; } = string.Empty;
     public string DisplayTitle { get; init; } = string.Empty;
-    public string TargetGameVersion { get; init; } = "Schedule I v0.4.7";
+    public string TargetGameVersion { get; init; } = "Schedule I v0.4.7f12";
+    public string MelonLoaderVersion { get; init; } = "0.7.3";
+    public string DotNetRuntimeVersion { get; init; } = "6.0.36";
+    public string S1ApiVersion { get; init; } = "3.2.4";
+    public string? MelonLoaderUrl { get; init; }
+    public string? DotNetRuntimeUrl { get; init; }
     public string SummaryNotes { get; init; } = string.Empty;
     public string? DownloadUrl { get; init; }
     public string? AssetName { get; init; }
@@ -79,6 +84,8 @@ public sealed class PackageManifest
     public string MelonLoaderVersion { get; set; } = "0.7.3";
     public string DotNetRuntimeVersion { get; set; } = "6.0.36";
     public string S1ApiVersion { get; set; } = "3.2.4";
+    public string? MelonLoaderUrl { get; set; }
+    public string? DotNetRuntimeUrl { get; set; }
     public string ModSha256 { get; set; } = string.Empty;
 }
 
