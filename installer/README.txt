@@ -1,19 +1,17 @@
-HYLAND UNDERWORLD - Schedule I story mod
+HYLAND UNDERWORLD — SETUP
 
-INSTALL
-1. Extract this whole zip somewhere (right-click > Extract All). Do not run it from inside the zip.
-2. Close Schedule I.
-3. Double-click Install.bat.
-   It finds your Schedule I folder automatically (or asks you to pick it) and installs
-   MelonLoader 0.7.3 (with its own .NET runtime), S1API and the mod. Nothing else to install.
-4. Start Schedule I from Steam. A black console window next to the game is normal.
+1. Close Schedule I.
+2. Run HylandUnderworld-Setup.exe.
+3. Check the detected game folder, or choose the folder containing Schedule I.exe.
+4. Leave the included build selected and choose Install / repair.
+5. Launch Schedule I from Steam when setup finishes.
 
-UNINSTALL
-Double-click Uninstall.bat. Your saves are never touched.
+Setup includes the mod, S1API, MelonLoader and its local .NET runtime.
+The included build works offline. Check updates lists online releases when wanted.
+Your saved games are preserved. Uninstall is available inside setup.
 
 CO-OP
-Everyone in the lobby needs the mod with the SAME version (see VERSION.txt).
-The host runs the story; friends who join follow it.
-If something breaks, send the file  Schedule I\MelonLoader\Latest.log  to the host.
+Every player must install the same mod build. The build identifier is shown in setup.
 
-Needs: Schedule I on Steam (Windows), game version 0.4.7. A game update can break mods until the mod is updated.
+WINDOWS
+Schedule I on Steam, Windows 64-bit. Select a release that matches your game version.

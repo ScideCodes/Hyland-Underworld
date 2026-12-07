@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -16,17 +17,20 @@ public partial class MainWindow : Window
 {
     private readonly GitHubReleaseService _releaseService = new();
     private readonly InstallerEngine _engine = new();
-    private readonly string? _screenshotOutPath;
     private bool _isBusy;
+    private bool _isRefreshing;
 
-    public MainWindow(string? screenshotOutPath = null)
+    public MainWindow()
     {
         InitializeComponent();
-        _screenshotOutPath = screenshotOutPath;
         Loaded += MainWindow_Loaded;
+        Closing += (_, e) => { if (_isBusy) e.Cancel = true; };
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+        => await InitializeAsync();
+
+    private async Task InitializeAsync(bool preview = false)
     {
         string? detected = GameLocator.DetectScheduleIGameDir();
         if (!string.IsNullOrWhiteSpace(detected))
@@ -39,38 +43,47 @@ public partial class MainWindow : Window
         }
 
         AppendLog($"Saves untouched: {GameLocator.DefaultSavesNote}");
-        await RefreshVersionsAsync().ConfigureAwait(true);
-
-        if (!string.IsNullOrWhiteSpace(_screenshotOutPath))
+        var bundled = GitHubReleaseService.CreateBundledFallbackOption();
+        if (bundled is not null)
         {
-            await CaptureScreenshotAndCloseAsync(_screenshotOutPath).ConfigureAwait(true);
+            VersionComboBox.ItemsSource = new[] { bundled };
+            VersionComboBox.SelectedIndex = 0;
+            ReleaseFeedStatusText.Text = "Included build · offline ready";
         }
+        else if (preview) throw new InvalidOperationException("Preview requires the real bundled installer payload.");
+        else await RefreshVersionsAsync().ConfigureAwait(true);
     }
 
     private async Task RefreshVersionsAsync()
     {
-        if (_isBusy)
+        if (_isBusy || _isRefreshing)
         {
             return;
         }
 
+        _isRefreshing = true;
         RefreshVersionsButton.IsEnabled = false;
-        ReleaseFeedStatusText.Text = "Checking online...";
+        UpdateGameDirStatus();
+        string? selectedTag = (VersionComboBox.SelectedItem as ReleaseOption)?.TagName;
+        ReleaseFeedStatusText.Text = "Checking releases…";
         ReleaseFeedStatusText.Foreground = (Brush)FindResource("TextMuted");
 
         (IReadOnlyList<ReleaseOption> options, string msg) = await _releaseService.FetchVersionsAsync().ConfigureAwait(true);
         VersionComboBox.ItemsSource = options;
         if (options.Count > 0)
         {
-            VersionComboBox.SelectedIndex = 0;
+            VersionComboBox.SelectedItem = options.FirstOrDefault(o => o.TagName == selectedTag)
+                ?? options.FirstOrDefault(o => o.IsBundledFallback) ?? options[0];
         }
 
         bool hasRemote = options.Any(o => !o.IsBundledFallback);
-        ReleaseFeedStatusText.Text = hasRemote ? "Up to date" : "Offline mode";
+        ReleaseFeedStatusText.Text = hasRemote ? "Online releases available" : "Included build · offline ready";
         ReleaseFeedStatusText.Foreground = (Brush)FindResource(hasRemote ? "StatusGood" : "AccentAmber");
         AppendLog(msg);
 
+        _isRefreshing = false;
         RefreshVersionsButton.IsEnabled = !_isBusy;
+        UpdateGameDirStatus();
         UpdateInstallPlanPreview();
     }
 
@@ -101,21 +114,22 @@ public partial class MainWindow : Window
         }
         else if (hasAnyModFiles)
         {
-            InstalledBadgeText.Text = "Installed";
+            InstalledBadgeText.Text = "EXISTING SETUP";
             InstalledBadgeText.Foreground = (Brush)FindResource("StatusGood");
         }
         else if (valid)
         {
-            InstalledBadgeText.Text = "Not Installed";
+            InstalledBadgeText.Text = "NEW INSTALLATION";
             InstalledBadgeText.Foreground = (Brush)FindResource("TextMuted");
         }
         else
         {
-            InstalledBadgeText.Text = "No Folder";
+            InstalledBadgeText.Text = "SELECT GAME LOCATION";
             InstalledBadgeText.Foreground = (Brush)FindResource("TextMuted");
         }
 
-        InstallButton.IsEnabled = !_isBusy && valid && VersionComboBox.SelectedItem is ReleaseOption;
+        InstallButton.IsEnabled = !_isBusy && !_isRefreshing && valid && VersionComboBox.SelectedItem is ReleaseOption;
+        InstallButton.Content = hasAnyModFiles ? "Install / repair" : "Install mod";
         UninstallButton.IsEnabled = !_isBusy && hasAnyModFiles;
         OpenFolderButton.IsEnabled = !string.IsNullOrWhiteSpace(path) && Directory.Exists(path);
 
@@ -130,12 +144,16 @@ public partial class MainWindow : Window
         }
 
         string shortVer = selected.TagName.TrimStart('v').Split('-')[0];
-        Stage1TitleText.Text = $"1. MelonLoader {selected.MelonLoaderVersion} + .NET {selected.DotNetRuntimeVersion} Runtime";
-        Stage2TitleText.Text = $"2. S1API Modding Framework ({selected.S1ApiVersion})";
-        Stage3TitleText.Text = $"3. Hyland Underworld Mod (v{shortVer})";
+        Stage1TitleText.Text = "MelonLoader + .NET runtime";
+        Stage2TitleText.Text = "S1API framework";
+        Stage3TitleText.Text = "Hyland Underworld";
+        Stage1DetailsText.Text = $"MelonLoader {selected.MelonLoaderVersion} · .NET {selected.DotNetRuntimeVersion}";
+        Stage2DetailsText.Text = $"Version {selected.S1ApiVersion} · Mod framework";
+        Stage3DetailsText.Text = $"Version {shortVer} · {selected.TargetGameVersion}";
+        BuildVersionText.Text = $"VERSION {shortVer}\nBUILD {selected.TagName.Split('-').Last()}";
 
         string gameDir = GameDirTextBox.Text.Trim();
-        InstallButton.IsEnabled = !_isBusy && GameLocator.IsValidGameDir(gameDir);
+        InstallButton.IsEnabled = !_isBusy && !_isRefreshing && GameLocator.IsValidGameDir(gameDir);
     }
 
     private void GameDirTextBox_TextChanged(object sender, TextChangedEventArgs e) => UpdateGameDirStatus();
@@ -192,6 +210,9 @@ public partial class MainWindow : Window
         }
 
         SetBusyState(true);
+        HeadingText.Text = "Installing Hyland Underworld";
+        SubtitleText.Text = "Keep setup open while your files are prepared.";
+        ProgressStatusText.Foreground = (Brush)FindResource("TextPrimary");
         ResetStageChips();
         AppendLog($"Installing {release.TagName} -> {gameDir}");
 
@@ -205,13 +226,17 @@ public partial class MainWindow : Window
             ProgressStatusText.Text = "Done! Launch Schedule I from Steam.";
             ProgressPercentText.Text = "100%";
             InstallProgressBar.Value = 100;
+            HeadingText.Text = "You’re ready to play";
+            SubtitleText.Text = "Launch Schedule I from Steam. Enjoy Hyland.";
         }
         catch (Exception ex)
         {
             DetailsExpander.IsExpanded = true;
             ProgressStatusText.Text = $"Install failed: {ex.Message}";
+            ProgressStatusText.Foreground = (Brush)FindResource("StatusError");
+            HeadingText.Text = "Installation needs attention";
+            SubtitleText.Text = "Review the activity log, then try again.";
             AppendLog($"ERROR: {ex.Message}");
-            MessageBox.Show(this, ex.Message, "Install Failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -241,6 +266,9 @@ public partial class MainWindow : Window
         }
 
         SetBusyState(true);
+        HeadingText.Text = "Removing the mod setup";
+        SubtitleText.Text = "Your saved games will stay in place.";
+        ProgressStatusText.Foreground = (Brush)FindResource("TextPrimary");
         ResetStageChips();
         AppendLog($"Uninstalling from {gameDir}");
 
@@ -251,13 +279,17 @@ public partial class MainWindow : Window
             ProgressStatusText.Text = removed > 0 ? $"Uninstalled ({removed} items removed)." : "Nothing to remove.";
             ProgressPercentText.Text = "100%";
             InstallProgressBar.Value = 100;
+            HeadingText.Text = "Mod setup removed";
+            SubtitleText.Text = "Your saved games are still available.";
         }
         catch (Exception ex)
         {
             DetailsExpander.IsExpanded = true;
             ProgressStatusText.Text = $"Uninstall failed: {ex.Message}";
+            HeadingText.Text = "Uninstall needs attention";
+            SubtitleText.Text = "Review the activity log, then try again.";
+            ProgressStatusText.Foreground = (Brush)FindResource("StatusError");
             AppendLog($"ERROR: {ex.Message}");
-            MessageBox.Show(this, ex.Message, "Uninstall Failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -295,13 +327,14 @@ public partial class MainWindow : Window
         RefreshVersionsButton.IsEnabled = !busy;
         InstallButton.IsEnabled = !busy;
         UninstallButton.IsEnabled = !busy;
+        CloseButton.IsEnabled = !busy;
     }
 
     private void ResetStageChips()
     {
-        SetChip(Stage1ChipText, "Waiting", "TextMuted");
-        SetChip(Stage2ChipText, "Waiting", "TextMuted");
-        SetChip(Stage3ChipText, "Waiting", "TextMuted");
+        SetChip(Stage1ChipText, "Ready", "TextMuted");
+        SetChip(Stage2ChipText, "Ready", "TextMuted");
+        SetChip(Stage3ChipText, "Ready", "TextMuted");
     }
 
     private void UpdateStageChips(InstallPhase active)
@@ -330,11 +363,11 @@ public partial class MainWindow : Window
         }
         else if (stage == active)
         {
-            SetChip(txt, "Installing...", "AccentAmber");
+            SetChip(txt, "Installing…", "AccentRed");
         }
         else
         {
-            SetChip(txt, "Waiting", "TextMuted");
+            SetChip(txt, "Ready", "TextMuted");
         }
     }
 
@@ -350,14 +383,58 @@ public partial class MainWindow : Window
         LogTextBox.ScrollToEnd();
     }
 
-    private async Task CaptureScreenshotAndCloseAsync(string outPath)
+    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        await Dispatcher.Yield(DispatcherPriority.Render);
-        await Task.Delay(150).ConfigureAwait(true);
+        if (e.ChangedButton == MouseButton.Left) DragMove();
+    }
 
-        FrameworkElement target = Content as FrameworkElement ?? this;
-        int w = Math.Max(1, (int)Math.Ceiling(target.ActualWidth));
-        int h = Math.Max(1, (int)Math.Ceiling(target.ActualHeight));
+    private void MinimizeButton_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
+
+    // Render WPF content without Show(), a desktop capture, focus, or installation side effects.
+    internal async Task RenderPreviewAsync(string outPath, string state)
+    {
+        await InitializeAsync(preview: true);
+        switch (state)
+        {
+            case "ready": break;
+            case "progress":
+                SetBusyState(true);
+                HeadingText.Text = "Installing Hyland Underworld";
+                SubtitleText.Text = "Keep setup open while your files are prepared.";
+                ApplyProgressUpdate(new InstallProgressUpdate { Percent = 57, ActivePhase = InstallPhase.S1ApiFramework, StatusText = "Installing S1API framework…" });
+                if (InstallButton.IsEnabled || CloseButton.IsEnabled) throw new InvalidOperationException("Busy actions were not disabled.");
+                break;
+            case "success":
+                foreach (InstallPhase phase in Enum.GetValues<InstallPhase>()) MarkStageDone(phase);
+                HeadingText.Text = "You’re ready to play";
+                SubtitleText.Text = "Launch Schedule I from Steam. Enjoy Hyland.";
+                ApplyProgressUpdate(new InstallProgressUpdate { Percent = 100, StatusText = "Installation complete. Your saves are unchanged." });
+                break;
+            case "error":
+                HeadingText.Text = "Installation needs attention";
+                SubtitleText.Text = "Review the activity log, then try again.";
+                ProgressStatusText.Text = "Couldn’t write a required file. Close Schedule I and try again.";
+                ProgressStatusText.Foreground = (Brush)FindResource("StatusError");
+                AppendLog("Preview: file access failure. No installation was attempted.");
+                DetailsExpander.IsExpanded = true;
+                break;
+            case "invalid":
+                GameDirTextBox.Text = "C:\\Select your Schedule I folder";
+                if (InstallButton.IsEnabled) throw new InvalidOperationException("Invalid folder allowed installation.");
+                break;
+            default: throw new ArgumentException("Unknown preview state: " + state);
+        }
+        await Dispatcher.Yield(DispatcherPriority.Render);
+        var target = (FrameworkElement)Content;
+        int w = (int)Width, h = (int)Height;
+        target.Measure(new Size(w, h));
+        target.Arrange(new Rect(0, 0, w, h));
+        target.UpdateLayout();
+        var actionBounds = InstallButton.TransformToAncestor(target).TransformBounds(new Rect(InstallButton.RenderSize));
+        if (actionBounds.Bottom > h || actionBounds.Right > w || InstallButton.ActualHeight < 40)
+            throw new InvalidOperationException("Primary action is clipped or too small.");
+        if (IsVisible) throw new InvalidOperationException("Preview must never show an OS window.");
         var rtb = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
         rtb.Render(target);
 
@@ -374,6 +451,5 @@ public partial class MainWindow : Window
             encoder.Save(fs);
         }
 
-        Close();
     }
 }

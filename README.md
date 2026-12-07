@@ -1,39 +1,54 @@
 # Hyland Underworld
 
-Crime-noir story expansion mod for **Schedule I** (`v0.4.7f12`, IL2CPP), built on **MelonLoader 0.7.3** and **S1API Forked 3.2.4**.
+A crime-noir expansion for **Schedule I**. Build your operation through a six-act story, new lab products, rival crews and a growing police investigation — solo or with friends.
 
-![Hyland Underworld Main Menu](docs/screens/main-menu-v1.jpg)
+**[Download installer](https://github.com/ScideCodes/Hyland-Underworld/releases/latest/download/HylandUnderworld-Setup.exe)** · [Release notes](https://github.com/ScideCodes/Hyland-Underworld/releases/latest) · [Report a problem](https://github.com/ScideCodes/Hyland-Underworld/issues/new/choose)
 
-## Features
+![Hyland Underworld main menu](docs/screens/main-menu-v1.jpg)
 
-- **Six-Act Campaign**: Original storyline alongside the vanilla game with fixer Vince Marlow, rival crew Los Cuervos, and four endings (*Kingpin*, *Clean Exit*, *Informant*, *Prison*).
-- **Case File Heat & Raids**: Separate 0–100 investigation meter escalating police patrols, checkpoints, and stash raids.
-- **12 Seeded Side Jobs**: Replayable contracts across Acts 2–6 with custom encounters, waypoints, and branching outcomes.
-- **Expanded Lab & Plugs**: 10 new substances with dedicated machines, custom icons, overdose effects, and black-market contacts (Dutch, Sable, Mouse).
-- **Noir UI & Phone Apps**: Redesigned menus, HUD widgets, Burner Phone, Mix Recipe Book, Turf Map, Price Calculator, and Case File tracker.
-- **Co-op Synchronization**: Host-driven story, quests, cash, deals, and raids synced across lobby clients.
+## Install
 
-![Case File Story Screen](docs/screens/story-v2.jpg)
+1. Close Schedule I and download **HylandUnderworld-Setup.exe** above.
+2. Open setup, check the folder containing `Schedule I.exe`, and select **Install / repair**.
+3. When setup finishes, launch Schedule I through Steam.
 
-## Installation
+The included build works offline. Setup includes the mod, MelonLoader, its local .NET runtime and S1API. You can check for updates or uninstall from the same window. Installation and removal preserve your saved games.
 
-1. Download **`HylandUnderworld-Setup.exe`** from [GitHub Releases](https://github.com/ScideCodes/Hyland-Underworld/releases).
-2. Run it, verify your `Schedule I` folder, and click **Install**.
+<img src="docs/screens/installer.png" alt="Hyland Underworld setup with game-folder detection, included components and a single Install / repair action" width="760">
 
-The installer bundles MelonLoader `0.7.3` (`.NET 6.0.36`), S1API (`Il2Cpp`), and Hyland Underworld, auto-fetches the latest release, lets you pick older versions for older game builds, leaves your saves untouched, and includes clean uninstall.
+**Playing co-op?** Install the **same build on every player's PC**. Compare the build identifier in setup; the current build is `7D6BB884`. Create a lobby, let your friends join, then load the host's save.
 
-> **Co-op**: Every player in the lobby must install the same mod version.
+## What's included
 
-## Building From Source
+| Area | Features |
+| --- | --- |
+| Story | Six acts, fixer Vince Marlow, rival crews and four endings |
+| Police | Case File investigation meter, patrols, raids and drug checkpoints |
+| Lab | Ten additional substances, machines, mixing recipes, effects and black-market contacts |
+| Street life | Side jobs, rival dealers, turf control, snitches, hidden stashes, raves and hired crew |
+| Phone & HUD | Recipe book, price calculator, turf map, customer notes, map pins and mod settings |
+| Co-op | Host-controlled story and world state, synchronized quests and guest transactions |
 
-```powershell
-# Build mod DLL (-p:DeployToGame=true copies to <GameDir>\Mods)
-dotnet build src/HylandUnderworld -c Release -p:DeployToGame=false
+## Compatibility
 
-# Run offline tests
-dotnet run --project tools/CoopProtocolTests -c Release
-dotnet run --project tools/DrugDoseChecks -c Release
+| Component | Current release |
+| --- | --- |
+| Platform | Windows 64-bit · Steam |
+| Schedule I | **0.4.7f12 · IL2CPP** |
+| MelonLoader | 0.7.3 |
+| S1API Forked | 3.2.4 |
+| Local .NET runtime | 6.0.36 |
 
-# Build standalone Setup.exe and payload archive into dist\
-powershell -ExecutionPolicy Bypass -File installer/make-installer.ps1
-```
+Use the game version listed above. Other game versions and third-party mod combinations have not been verified. Keep a backup before adding mods to an existing playthrough.
+
+## Testing & support
+
+The December 7 build passed targeted solo and two-client co-op checks, including reconnects, save reloads and the repaired error flows. Protocol tests pass **8/8 suites** and dose checks **9/9**. A complete uninterrupted campaign has not been verified; see [testing scope](docs/TESTING.md) for the exact limits.
+
+For installation help, repair and removal, read the [player guide](docs/INSTALLATION.md). To report a bug, [open an issue](https://github.com/ScideCodes/Hyland-Underworld/issues/new/choose) with your game version, mod build and steps to reproduce it.
+
+## Development
+
+[Build from source](docs/BUILDING.md) · [Recent changes](CHANGELOG.md) · [Installer source](installer/HylandUnderworld.Installer)
+
+Hyland Underworld is an unofficial community mod and is not affiliated with the developers of Schedule I.

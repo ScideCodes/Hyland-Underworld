@@ -13,7 +13,12 @@
     <AssemblyTitle>Hyland Underworld Setup</AssemblyTitle>
     <Product>Hyland Underworld Installer</Product>
     <Authors>ScideCodes</Authors>
+    <ApplicationIcon>Assets\Hyland.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\Hyland.ico" />
+  </ItemGroup>
 
   <ItemGroup Condition="Exists('payload.zip')">
     <EmbeddedResource Include="payload.zip" LogicalName="HylandUnderworld.Installer.payload.zip" />

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.IO;
 using System.Windows;
 using HylandUnderworld.Installer.Models;
 using HylandUnderworld.Installer.Services;
@@ -18,16 +19,26 @@ public partial class App : Application
         base.OnStartup(e);
 
         string[] args = e.Args;
-        if (args.Length == 0 || HasFlag(args, "--gui"))
-        {
-            LaunchGui(GetArgValue(args, "--screenshot"));
-            return;
-        }
-
         string? screenshotOut = GetArgValue(args, "--screenshot");
         if (screenshotOut is not null)
         {
-            LaunchGui(screenshotOut);
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            try
+            {
+                var preview = new MainWindow();
+                await preview.RenderPreviewAsync(screenshotOut, GetArgValue(args, "--preview-state") ?? "ready");
+                Shutdown(0);
+            }
+            catch (Exception ex)
+            {
+                File.WriteAllText(screenshotOut + ".error.txt", ex.ToString());
+                Shutdown(4);
+            }
+            return;
+        }
+        if (args.Length == 0 || HasFlag(args, "--gui"))
+        {
+            LaunchGui();
             return;
         }
 
@@ -40,9 +51,9 @@ public partial class App : Application
         Shutdown(exitCode);
     }
 
-    private void LaunchGui(string? screenshotOut)
+    private void LaunchGui()
     {
-        var window = new MainWindow(screenshotOut);
+        var window = new MainWindow();
         MainWindow = window;
         window.Show();
     }

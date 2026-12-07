@@ -1,0 +1,42 @@
+name: Bug report
+description: Report a reproducible installation or gameplay problem.
+title: "[Bug] "
+body:
+  - type: input
+    id: game-version
+    attributes:
+      label: Schedule I version and branch
+      placeholder: "0.4.7f12, IL2CPP"
+    validations:
+      required: true
+  - type: input
+    id: mod-build
+    attributes:
+      label: Mod build
+      description: Shown at the bottom of the setup sidebar.
+      placeholder: "7D6BB884"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Where did this happen?
+      options:
+        - Solo
+        - Co-op host
+        - Co-op guest
+        - Installer
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: What happened?
+      description: Include the steps to reproduce, what you expected and what actually happened. For co-op, confirm both builds match. List any other mods installed.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log or screenshot
+      description: Attach MelonLoader/Latest.log from the game folder, or the setup activity log. Remove personal information before posting.

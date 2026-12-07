@@ -2,6 +2,7 @@
 #   1) dist\HylandUnderworld-Mod-<version>.zip   (lightweight mod + S1API GitHub Release archive)
 #   2) dist\HylandUnderworld-Manifest.json       (dependency manifest: matching MelonLoader + .NET versions)
 #   3) dist\HylandUnderworld-Setup.exe           (standalone setup wizard + offline fallback bundle)
+#   4) dist\HylandUnderworld-Installer-<date>-<hash>.zip (Setup + mod archive + manifest)
 # Run from anywhere: powershell -ExecutionPolicy Bypass -File installer\make-installer.ps1
 param([string]$GameDir = 'D:\SteamLibrary\steamapps\common\Schedule I')
 
@@ -14,6 +15,26 @@ $offlineStage = [IO.Path]::GetFullPath((Join-Path $env:TEMP 'hu-installer-offlin
 $modStage = [IO.Path]::GetFullPath((Join-Path $env:TEMP 'hu-installer-mod'))
 $pubDir = [IO.Path]::GetFullPath((Join-Path $env:TEMP 'hu-installer-publish'))
 $dist = Join-Path $root 'dist'
+
+# Every recursive cleanup is confined to these three fixed staging directories.
+# Refuse redirected paths rather than following a junction outside TEMP.
+function Clear-InstallerStage([string]$Path) {
+    $tempRoot = [IO.Path]::GetFullPath($env:TEMP).TrimEnd([IO.Path]::DirectorySeparatorChar)
+    $target = [IO.Path]::GetFullPath($Path)
+    $leaf = Split-Path -Leaf $target
+    if ($leaf -notin @('hu-installer-offline', 'hu-installer-mod', 'hu-installer-publish') -or
+        -not [string]::Equals((Split-Path -Parent $target), $tempRoot, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Unexpected installer staging directory: $target"
+    }
+    if (Test-Path -LiteralPath $target) {
+        $item = Get-Item -LiteralPath $target -Force
+        if ($item.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint) -or
+            @(Get-ChildItem -LiteralPath $target -Force -Recurse -Attributes ReparsePoint).Count -gt 0) {
+            throw "Installer staging directory contains a redirected path: $target"
+        }
+        Remove-Item -LiteralPath $target -Recurse -Force
+    }
+}
 
 if (Get-Process -Name 'Schedule I' -ErrorAction SilentlyContinue) {
     throw 'Close Schedule I first (the mod DLL is locked while it runs).'
@@ -51,7 +72,7 @@ $manifestPath = Join-Path $dist 'HylandUnderworld-Manifest.json'
 Set-Content $manifestPath $manifestJson -Encoding utf8
 
 # 2. Stage lightweight GitHub Release mod + S1API zip (Setup.exe auto-fetches matching MelonLoader + .NET)
-if (Test-Path -LiteralPath $modStage) { Remove-Item -LiteralPath $modStage -Recurse -Force }
+Clear-InstallerStage $modStage
 $modPay = Join-Path $modStage 'payload'
 New-Item -ItemType Directory -Force "$modPay\Mods", "$modPay\Plugins", "$modStage\config" | Out-Null
 Copy-Item "$GameDir\UserData\Loader.cfg" "$modStage\config\Loader.cfg"
@@ -68,7 +89,7 @@ $modZip = Join-Path $dist "HylandUnderworld-Mod-$version.zip"
 Compress-Archive -Path "$modStage\*" -DestinationPath $modZip -CompressionLevel Optimal -Force
 
 # 3. Stage full offline fallback payload for standalone Setup.exe
-if (Test-Path -LiteralPath $offlineStage) { Remove-Item -LiteralPath $offlineStage -Recurse -Force }
+Clear-InstallerStage $offlineStage
 $offPay = Join-Path $offlineStage 'payload'
 New-Item -ItemType Directory -Force "$offPay\MelonLoader", "$offPay\Mods", "$offPay\Plugins", "$offlineStage\config" | Out-Null
 Copy-Item "$GameDir\version.dll" $offPay
@@ -91,7 +112,7 @@ try {
     Compress-Archive -Path "$offlineStage\*" -DestinationPath $embeddedZip -CompressionLevel Optimal -Force
     Set-Content $embeddedVer $version -Encoding ascii
 
-    if (Test-Path -LiteralPath $pubDir) { Remove-Item -LiteralPath $pubDir -Recurse -Force }
+    Clear-InstallerStage $pubDir
     & dotnet publish $installerProj -c Release -r win-x64 `
         -p:PublishSingleFile=true `
         -p:SelfContained=true `
@@ -106,14 +127,17 @@ try {
 }
 finally {
     Remove-Item $embeddedZip, $embeddedVer -Force -ErrorAction SilentlyContinue
-    if (Test-Path -LiteralPath $offlineStage) { Remove-Item -LiteralPath $offlineStage -Recurse -Force }
-    if (Test-Path -LiteralPath $modStage) { Remove-Item -LiteralPath $modStage -Recurse -Force }
-    if (Test-Path -LiteralPath $pubDir) { Remove-Item -LiteralPath $pubDir -Recurse -Force }
+    Clear-InstallerStage $offlineStage
+    Clear-InstallerStage $modStage
+    Clear-InstallerStage $pubDir
 }
 
 $exeMb = [math]::Round((Get-Item (Join-Path $dist 'HylandUnderworld-Setup.exe')).Length / 1MB, 1)
 $modMb = [math]::Round((Get-Item $modZip).Length / 1MB, 1)
+$installerZip = Join-Path $dist ("HylandUnderworld-Installer-" + (Get-Date -Format 'yyyy.MM.dd-HHmm') + "-$shortHash.zip")
+Compress-Archive -LiteralPath (Join-Path $dist 'HylandUnderworld-Setup.exe'), $modZip, $manifestPath -DestinationPath $installerZip -CompressionLevel Optimal -Force
 Write-Output "Built:"
+Write-Output "  Installer : $installerZip"
 Write-Output "  Setup EXE : $dist\HylandUnderworld-Setup.exe ($exeMb MB)"
 Write-Output "  Mod Zip   : $modZip ($modMb MB)"
 Write-Output "  Manifest  : $manifestPath"
