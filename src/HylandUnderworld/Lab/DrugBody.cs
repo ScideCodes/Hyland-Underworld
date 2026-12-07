@@ -175,6 +175,11 @@ namespace HylandUnderworld
         {
             if (player == null) return;
             var set = new HashSet<string>(drugs);
+            if (Pending.TryGetValue(PlayerKey(player), out var pending))
+            {
+                pending.Timeline.Doses.RemoveAll(d => set.Contains(d.Drug));
+                if (pending.Timeline.Doses.Count == 0) Pending.Remove(PlayerKey(player));
+            }
             foreach (var s in States.Values)
             {
                 if (s.Player == player) s.Timeline.Doses.RemoveAll(d => set.Contains(d.Drug));

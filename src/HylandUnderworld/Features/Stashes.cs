@@ -32,19 +32,22 @@ namespace HylandUnderworld
         private static readonly List<WorldStash> Active = new List<WorldStash>();
         private static readonly Dictionary<string, GameObject> Visuals = new Dictionary<string, GameObject>();
         private static float _nextCheck;
+        private static int? _builtSeed;
 
         internal static void ResetRuntime()
         {
-            Active.Clear(); _nextCheck = 0f;
+            Active.Clear(); _builtSeed = null; _nextCheck = 0f;
             foreach (var g in Visuals.Values) if (g != null) UnityEngine.Object.Destroy(g);
             Visuals.Clear();
         }
 
         private static void EnsureBuilt()
         {
-            if (!Core.WorldLoaded) return;
-            if (Active.Count > 0) return;
+            if (!Core.WorldLoaded || (!Net.IsHost && !StorySync.HaveSnap)) return;
             Run.Ensure();
+            if (_builtSeed == Run.Seed) return;
+            ResetRuntime();
+            _builtSeed = Run.Seed;
             var picks = new List<int>();
             var rng = Variants.Rng("STASH.picks");
             var indices = Enumerable.Range(0, Pool.Length).OrderBy(_ => rng.Next()).Take(4).ToArray();

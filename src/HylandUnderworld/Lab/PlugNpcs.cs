@@ -18,7 +18,7 @@ namespace HylandUnderworld
 
     internal static class PlugLook
     {
-        internal static void Dutch(NPCPrefabBuilder b) => b.WithAppearanceDefaults(a =>
+        internal static void Dutch(NPCPrefabBuilder b) => b.WithVoice("cold").WithAppearanceDefaults(a =>
         {
             a.Gender = 0f; a.Height = 1.05f; a.Weight = 0.7f; a.SkinColor = new Color32(150, 110, 85, 255);
             a.HairPath = "Avatar/Hair/peaked/Peaked"; a.HairColor = new Color(0.05f, 0.05f, 0.05f);
@@ -26,7 +26,7 @@ namespace HylandUnderworld
             a.WithBodyLayer(Shirts.TShirt, new Color(0.12f, 0.12f, 0.12f)); a.WithBodyLayer(Pants.CargoPants, new Color(0.25f, 0.22f, 0.18f));
             a.WithAccessoryLayer(Chest.CollarJacket, new Color(0.35f, 0.08f, 0.08f)); a.WithAccessoryLayer(Feet.Sneakers, Color.black);
         });
-        internal static void Sable(NPCPrefabBuilder b) => b.WithAppearanceDefaults(a =>
+        internal static void Sable(NPCPrefabBuilder b) => b.WithVoice("female-1").WithAppearanceDefaults(a =>
         {
             a.Gender = 0.9f; a.Height = 1.0f; a.Weight = 0.35f; a.SkinColor = new Color32(235, 205, 180, 255);
             a.HairPath = "Avatar/Hair/messybob/MessyBob"; a.HairColor = new Color(0.08f, 0.06f, 0.06f);
@@ -34,7 +34,7 @@ namespace HylandUnderworld
             a.WithBodyLayer(Shirts.Buttonup, new Color(0.08f, 0.08f, 0.1f)); a.WithBodyLayer(Pants.Jeans, new Color(0.08f, 0.08f, 0.1f));
             a.WithAccessoryLayer(Chest.CollarJacket, new Color(0.6f, 0.55f, 0.45f)); a.WithAccessoryLayer(Feet.DressShoes, Color.black);
         });
-        internal static void Mouse(NPCPrefabBuilder b) => b.WithAppearanceDefaults(a =>
+        internal static void Mouse(NPCPrefabBuilder b) => b.WithVoice("cold").WithAppearanceDefaults(a =>
         {
             a.Gender = 0.3f; a.Height = 0.9f; a.Weight = 0.3f; a.SkinColor = new Color32(210, 170, 140, 255);
             a.HairPath = "Avatar/Hair/longslicked/LongSlicked"; a.HairColor = new Color(0.45f, 0.3f, 0.15f);
@@ -60,6 +60,7 @@ namespace HylandUnderworld
         private static float _next;
         private static int _reqSeq;
         private static readonly Dictionary<string, int> MenuDay = new Dictionary<string, int>();
+        private static readonly Dictionary<string, string> MenuState = new Dictionary<string, string>();
         private static readonly Dictionary<string, string> GuestDrop = new Dictionary<string, string>();
         private sealed class BuyMeta { public string Plug, Kind, Key, Name; public int Qty, Cost; public bool Drug; }
         private static readonly Dictionary<string, List<BuyMeta>> RoleMeta = new Dictionary<string, List<BuyMeta>>();
@@ -74,7 +75,7 @@ namespace HylandUnderworld
             Log.Msg("Coop: PlugNpcs handlers registered");
         }
 
-        internal static void ResetRuntime() { MenuDay.Clear(); GuestDrop.Clear(); RoleMeta.Clear(); PendingBuys.Clear(); HandledReqs.Clear(); }
+        internal static void ResetRuntime() { MenuDay.Clear(); MenuState.Clear(); GuestDrop.Clear(); RoleMeta.Clear(); PendingBuys.Clear(); HandledReqs.Clear(); }
 
         private static List<Item> Catalog()
         {
@@ -169,21 +170,30 @@ namespace HylandUnderworld
 
         private static void GuestMenuCheck(string p, string role)
         {
-            if (!Actors.IsActive(role) || !Known(p)) { MenuDay.Remove(p); return; }
-            if (!MenuDay.TryGetValue(p, out int d) || d != Day || Talk.OptionsOf(role).Count == 0)
+            if (!Actors.IsActive(role) || !Known(p)) { MenuDay.Remove(p); MenuState.Remove(p); return; }
+            string signature = MenuSignature(p);
+            if (!MenuDay.TryGetValue(p, out int d) || d != Day || !MenuState.TryGetValue(p, out var previous) || previous != signature || Talk.OptionsOf(role).Count == 0)
             {
                 MenuDay[p] = Day;
+                MenuState[p] = signature;
                 Menu(p, role);
                 Log.Msg($"Coop: guest built {role} menu for day {Day} ({Talk.OptionsOf(role).Count} opts)");
             }
         }
+
+        // Sable's stock and formula depend on the current unlocks, not just the
+        // calendar day. A teammate's purchase must refresh every client's menu.
+        private static string MenuSignature(string p) => Run.Seed + "|" +
+            (p == "sable" ? string.Concat(LabContent.DrugList().Select(d => LabContent.IsUnlocked(d.id) ? "1" : "0")) : "");
 
         private static void Presence(string p, string role, bool on)
         {
             bool active = Actors.IsActive(role);
             if (on && !active) { var sp = SpotOf(p); Actors.Place(role, sp.Pos + new Vector3(-2f, 0, -1.5f), false, sp.Pos); MenuDay.Remove(p); }
             else if (!on && active) { Actors.Park(role); return; }
-            if (on && (!MenuDay.TryGetValue(p, out int d) || d != Day)) { MenuDay[p] = Day; Menu(p, role); }
+            string signature = MenuSignature(p);
+            if (on && !Talk.AnyInProgress && (!MenuDay.TryGetValue(p, out int d) || d != Day || !MenuState.TryGetValue(p, out var previous) || previous != signature || Talk.OptionsOf(role).Count == 0))
+            { MenuDay[p] = Day; MenuState[p] = signature; Menu(p, role); }
         }
 
         private static List<Item> Stock(string p)

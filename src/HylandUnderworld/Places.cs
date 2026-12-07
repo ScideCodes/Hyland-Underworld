@@ -37,6 +37,9 @@ namespace HylandUnderworld
         /// <summary>Seed-picked spot of a kind for a story key (stored in the save, avoids the last runs' picks).</summary>
         internal static Spot Pick(string kind, string key, Func<Spot, bool> avoid = null)
         {
+            // Proximity only chooses a NEW meeting. Reloading beside an existing meeting must not move it.
+            var stored=Find(Variants.Stored("P."+key));
+            if (stored is KSpot saved && saved.Kind == kind) return saved;
             var spots = All.OfType<KSpot>().Where(s => s.Kind == kind).ToList();
             if (avoid != null && spots.Any(s => !avoid(s))) spots = spots.Where(s => !avoid(s)).ToList();
             return Find(Variants.Pick("P." + key, spots.Select(s => s.Id).ToArray()));

@@ -283,13 +283,15 @@ namespace HylandUnderworld
 
         internal static void RestoreWorld()
         {
-            if (Running && Beat >= 1 && Beat <= 3) SpawnCrew();
+            bool resolved = Beat == 3 && (Mode == 2 || StoryState.GetFlag("A3_Fought"));
+            if (Running && Beat >= 1 && Beat <= 3 && !resolved) SpawnCrew();
+            else if (Running && resolved) Actors.ParkAll(CrewRoles);
             if (Running && Beat == 2 && Mode == 0 && !Contact.HasPending) { Log.Msg("A3: no pending offer after load, re-sending"); SendOffer(); } // pre-in-person saves
         }
 
         internal static void RefreshTalk()
         {
-            if (Running && Beat >= 1 && Beat <= 3 && Contact.PendWho != "boss") Talk.Idle("crew1", Lines.Pick("A3.boss.idle"));
+            if (Running && Beat >= 1 && Beat <= 3 && Contact.PendWho != "boss" && !(Beat == 3 && (Mode == 2 || StoryState.GetFlag("A3_Fought")))) Talk.Idle("crew1", Lines.Pick("A3.boss.idle"));
         }
 
         /// <summary>1s tick: when the player has put every guard down the stash hit counts as a success.</summary>

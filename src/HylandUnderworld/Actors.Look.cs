@@ -14,7 +14,7 @@ namespace HylandUnderworld
     /// <summary>Looks for the physical story NPCs (S1API avatar defaults). Fixed per NPC class; names are re-rolled per run.</summary>
     internal static class Look
     {
-        internal static void Vince(NPCPrefabBuilder b) => b.WithAppearanceDefaults(a =>
+        internal static void Vince(NPCPrefabBuilder b) => b.WithVoice("cold").WithAppearanceDefaults(a =>
         {
             a.Gender = 0f; a.Height = 1.0f; a.Weight = 0.5f;
             a.SkinColor = new Color32(205, 165, 140, 255);
@@ -29,7 +29,7 @@ namespace HylandUnderworld
         });
 
         /// <summary>Benzies: same build, but mustard shirts + dark green pants so the two sides of the Act 5 war read apart (ben1 was identical to crew2).</summary>
-        internal static void Benzie(NPCPrefabBuilder b, int variant) => b.WithAppearanceDefaults(a =>
+        internal static void Benzie(NPCPrefabBuilder b, int variant) => b.WithVoice("cold").WithAppearanceDefaults(a =>
         {
             a.Gender = 0f; a.Height = 1.02f + 0.03f * variant; a.Weight = 0.6f + 0.1f * variant;
             a.SkinColor = variant == 0 ? new Color32(165, 120, 90, 255) : new Color32(215, 175, 145, 255);
@@ -41,7 +41,7 @@ namespace HylandUnderworld
             a.WithAccessoryLayer(Feet.Sneakers, Color.black);
         });
 
-        internal static void Thug(NPCPrefabBuilder b, int variant) => b.WithAppearanceDefaults(a =>
+        internal static void Thug(NPCPrefabBuilder b, int variant) => b.WithVoice("cold").WithAppearanceDefaults(a =>
         {
             a.Gender = 0f; a.Height = 1.0f + 0.04f * (variant % 3); a.Weight = 0.55f + 0.1f * (variant % 3);
             a.SkinColor = variant == 1 ? new Color32(140, 100, 75, 255) : new Color32(200, 160, 130, 255);
@@ -55,7 +55,7 @@ namespace HylandUnderworld
         });
 
         /// <summary>Side-event visitor (crooked cop, buyer, lawyer, card dealer...): plain civilian clothes so it fits every role.</summary>
-        internal static void Stranger(NPCPrefabBuilder b) => b.WithAppearanceDefaults(a =>
+        internal static void Stranger(NPCPrefabBuilder b) => b.WithVoice("cold").WithAppearanceDefaults(a =>
         {
             a.Gender = 0f; a.Height = 0.98f; a.Weight = 0.45f;
             a.SkinColor = new Color32(180, 140, 110, 255);
@@ -68,7 +68,7 @@ namespace HylandUnderworld
         });
 
         /// <summary>Side-job contact (chemist, reporter, copycat, debtor, client): different build and colours from the side-event visitor.</summary>
-        internal static void Contact(NPCPrefabBuilder b) => b.WithAppearanceDefaults(a =>
+        internal static void Contact(NPCPrefabBuilder b) => b.WithVoice("cold").WithAppearanceDefaults(a =>
         {
             a.Gender = 0.15f; a.Height = 0.96f; a.Weight = 0.4f;
             a.SkinColor = new Color32(225, 190, 160, 255);
@@ -80,7 +80,7 @@ namespace HylandUnderworld
             a.WithAccessoryLayer(Feet.DressShoes, new Color(0.1f, 0.08f, 0.06f));
         });
 
-        internal static void Cop(NPCPrefabBuilder b) => b.WithAppearanceDefaults(a =>
+        internal static void Cop(NPCPrefabBuilder b) => b.WithVoice("cold").WithAppearanceDefaults(a =>
         {
             a.Gender = 0f; a.Height = 1.02f; a.Weight = 0.5f;
             a.SkinColor = new Color32(190, 150, 125, 255);

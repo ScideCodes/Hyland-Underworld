@@ -203,6 +203,28 @@ internal sealed class PeerNode : IDisposable
     public int GetCaseFileLogCount() => Call<int>("GetCaseFileLogCount");
 
     public void GuestSendFeature(string action) => Call("GuestSendFeature", action);
+    public void ConfigureSnitch(string id) => Call("ConfigureSnitch",id);
+    public int VisibleSnitchChoices() => Call<int>("VisibleSnitchChoices");
+    public void ResolveSnitch(string action) => Call("ResolveSnitch",action);
+    public void ConfigureRival(bool defeated) => Call("ConfigureRival",defeated);
+    public int RivalOptionCount() => Call<int>("RivalOptionCount");
+    public int RivalChoiceCount() => Call<int>("RivalChoiceCount");
+    public void PickRival() => Call("PickRival");
+    public void OdCommand(string command) => Call("OdCommand",command);
+    public void OdTick(float delta) => Call("OdTick",delta);
+    public bool OdDown() => Call<bool>("OdDown");
+    public string OdToken() => Call<string>("OdToken");
+    public int OdCount() => Call<int>("OdCount");
+    public void OdNarcan() => Call("OdNarcan");
+    public void OdSend(string channel,string payload) => Call("OdSend",channel,payload);
+    public void OdDistance(float metres) => Call("OdDistance",metres);
+    public void ContactSetup() => Call("ContactSetup");
+    public void ContactLock() => Call("ContactLock");
+    public void ContactRegain() => Call("ContactRegain");
+    public bool ContactIsLocked() => Call<bool>("ContactIsLocked");
+    public void FeatureUiProbe() => Call("FeatureUiProbe");
+    public (int turf,int ops) FeatureRefreshCounts() => Call<(int,int)>("FeatureRefreshCounts");
+    public void FeatureUiChange() => Call("FeatureUiChange");
     public bool IsCrewHired(string key) => Call<bool>("IsCrewHired", key);
     public int GetCrewBonusCalls() => Call<int>("GetCrewBonusCalls");
     public void SetBurnerResult(bool ok) => Call("SetBurnerResult", ok);
@@ -623,6 +645,19 @@ internal static class Program
         TickBoth(bus, host, g1, g2);
         Assert(g1.RecipeAvailable(formulaDrug) && g2.RecipeAvailable(formulaDrug), "Guest recipe did not recover after host re-unlock");
 
+        // Same-day unlock changes must invalidate both the visible stock and
+        // formula choice, even for a guest who did not make the purchase.
+        foreach (string drug in new[] { "molly", "ketamine", "tar" }) host.SetLabUnlocked(drug, true);
+        TickBoth(bus, host, g1, g2);
+        Assert(!g1.GetPlugOptions("plug_sable").Any(o => o.Contains("formula")) &&
+               !g2.GetPlugOptions("plug_sable").Any(o => o.Contains("formula")),
+            "Same-day guest Sable menu retained an already-unlocked formula");
+        host.SetLabUnlocked(formulaDrug, false);
+        TickBoth(bus, host, g1, g2);
+        Assert(g1.GetPlugOptions("plug_sable").Any(o => o.Contains("formula")) &&
+               g2.GetPlugOptions("plug_sable").Any(o => o.Contains("formula")),
+            "Same-day guest Sable menu did not regain the newly available formula");
+
         // Hour 12 on day 3: Mouse relays noon phone menu -> G1 orders -> G1 picks up dead drop
         host.SetTime(3, 12);
         g1.SetTime(3, 12);
@@ -694,15 +729,39 @@ internal static class Program
 
     private static void TestSuite8_FeatureTransactions()
     {
+        TestOverdoseLifecycle();
         var (bus, host, g1, _) = MakeLobby();
         host.RunFeatureSelfTest();
         host.SetWorldLoaded(true);
         g1.SetWorldLoaded(true);
         host.SetCash(10000f);
         g1.SetCash(2000f);
+
+        host.ConfigureRival(false);
+        TickBoth(bus,host,g1);
+        Assert(g1.RivalOptionCount()==3,"Guest rival menu missing after actor/state snapshot");
+        g1.PickRival(); TickBoth(bus,host,g1);
+        Assert(host.RivalChoiceCount()==1,"Guest rival choice did not reach host once");
+        host.ConfigureRival(true); TickBoth(bus,host,g1);
+        Assert(g1.RivalOptionCount()==0,"Defeated rival retained guest choices");
+        g1.PickRival(); TickBoth(bus,host,g1);
+        Assert(host.RivalChoiceCount()==1,"Stale guest rival choice executed after defeat");
         TickBoth(bus, host, g1);
 
         float hostCash0 = host.GetCash();
+
+        // Actual Snitch.cs must expose the mirrored choices and charge only the
+        // requesting guest through the real transaction escrow/replay machinery.
+        host.ConfigureSnitch("sam_thompson");
+        TickBoth(bus,host,g1);
+        Assert(g1.VisibleSnitchChoices()==3,"Guest snitch choices missing/host-only");
+        bus.DuplicateAll=true;
+        g1.ResolveSnitch("bribe");
+        TickBoth(bus,host,g1);
+        bus.DuplicateAll=false;
+        Assert(host.GetString("SNITCH_Res")=="bribed","Guest snitch choice was not resolved on host");
+        Assert(Math.Abs(g1.GetCash()-1400f)<.01f && Math.Abs(host.GetCash()-hostCash0)<.01f,"Guest snitch bribe charged wrong wallet or twice");
+        g1.SetCash(2000f);
 
         // 1) Guest1 hires runner ($400), pays bonus ($100), verifies shared Crew state & host wallet untouched
         g1.GuestSendFeature("crew.hire:runner");
@@ -769,6 +828,44 @@ internal static class Program
         Assert(ftxCount <= 64, $"FTX replay ledger unbounded: {ftxCount}");
         Assert(Math.Abs(host.GetCash() - hostCash0) < 0.01f, $"Host wallet mutated by guest feature txs: {host.GetCash()} vs {hostCash0}");
 
+        host.Dispose(); g1.Dispose();
+    }
+
+    private static void TestOverdoseLifecycle()
+    {
+        var (bus,host,g1,_) = MakeLobby();
+        host.SetWorldLoaded(true); g1.SetWorldLoaded(true);
+        bus.Trace.Clear();
+        for(int i=0;i<5;i++) { host.OdTick(.5f); g1.OdTick(.5f); bus.Pump(); }
+        Assert(!bus.Trace.Any(s=>s.Contains("od.down")||s.Contains("od.states")),"Healthy peers emitted idle OD traffic");
+        g1.OdCommand("collapse"); g1.OdTick(1.1f); bus.Pump();
+        string token=g1.OdToken();
+        Assert(host.OdCount()==1,"Host missed guest collapse");
+        host.OdDistance(8); host.OdNarcan(); bus.Pump();
+        Assert(g1.OdDown(),"Out-of-range Narcan revived guest");
+        host.OdDistance(2); host.OdNarcan(); bus.Pump();
+        Assert(!g1.OdDown() && host.OdCount()==0,"Nearby Narcan did not clear both peers");
+        g1.OdSend("od.down",Guest1Id+"|"+token+"|18.00"); bus.Pump();
+        Assert(host.OdCount()==0,"Replayed revived token reinserted downed player");
+        g1.OdCommand("collapse"); g1.OdTick(1.1f); bus.Pump();
+        token=g1.OdToken(); g1.OdNarcan(); bus.Pump();
+        Assert(!g1.OdDown() && host.OdCount()==0,"Self-Narcan left host roster stale");
+        g1.OdSend("od.down",Guest1Id+"|"+token+"|18.00"); bus.Pump();
+        Assert(host.OdCount()==0,"Self-Narcan token replay accepted");
+        g1.OdCommand("collapse"); g1.OdTick(1.1f); bus.Pump();
+        for(int i=0;i<38;i++) { g1.OdTick(.5f); bus.Pump(); }
+        Assert(!g1.OdDown() && host.OdCount()==0,"Expired guest window left host roster stale");
+        Console.WriteLine("[PASS] OD lifecycle: healthy silence, range rejection, teammate/self Narcan, stale-token rejection, expiry clear (production Overdose.cs)");
+        host.ContactSetup(); g1.ContactSetup(); host.ContactLock(); TickBoth(bus,host,g1);
+        Assert(host.ContactIsLocked() && g1.ContactIsLocked(),"Feature contact loss did not mirror to guest");
+        host.ContactRegain(); TickBoth(bus,host,g1);
+        Assert(!host.ContactIsLocked() && !g1.ContactIsLocked(),"Regained contact stayed locked on guest");
+        Console.WriteLine("[PASS] Feature contact lock/regain mirrors host snapshots (production FeatureContacts.cs)");
+        g1.FeatureUiProbe(); TickBoth(bus,host,g1);
+        var counts=g1.FeatureRefreshCounts(); host.FeatureUiChange(); TickBoth(bus,host,g1);
+        var after=g1.FeatureRefreshCounts();
+        Assert(after.turf>counts.turf && after.ops>counts.ops,"Host turf/stash/burner snapshot did not refresh open guest apps");
+        Console.WriteLine("[PASS] Host turf/stash/burner snapshot refreshes guest apps (production FeatureTransactions.cs)");
         host.Dispose(); g1.Dispose();
     }
 }

@@ -464,6 +464,11 @@ namespace HylandUnderworld
                 {
                     PoliceFix.DebugVerifySleepingCop(mode == "copbed_sleep");
                 }
+                else if (mode == "copbed_sleep_only")
+                {
+                    try { PoliceFix.DebugStartSleep(); }
+                    catch (Exception e) { Log.Err("copbed_sleep_only", e); }
+                }
                 else if (mode == "copbed_done")
                 {
                     PoliceFix.DebugCloseSleepAndVerify();

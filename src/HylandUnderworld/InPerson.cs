@@ -76,6 +76,7 @@ namespace HylandUnderworld
             try
             {
                 n.gameObject.SetActive(true);
+                n.gameObject.GetComponent<GNpc>()?.SetVisible(true, false);
                 RestoreLook(n);
                 pos = FreeSpot(role, pos);
                 n.Movement.Warp(pos);
@@ -130,7 +131,9 @@ namespace HylandUnderworld
                 if (n.IsKnockedOut || n.IsDead) { try { n.Revive(); } catch { } }
                 n.Movement.Stop();
                 n.Movement.Warp(Holding);
-                n.gameObject.SetActive(false);
+                // Keep spawned NetworkBehaviours alive for late-join replication.
+                n.gameObject.SetActive(true);
+                n.gameObject.GetComponent<GNpc>()?.SetVisible(false, false);
                 Home.Remove(role); Hostile.Remove(role); Engaged.Remove(role);
                 Log.Msg($"parked {role}");
                 StorySync.ActorChanged(role);
@@ -139,7 +142,7 @@ namespace HylandUnderworld
         }
 
         internal static void ParkAll(params string[] roles) { foreach (var r in roles) Park(r); }
-        internal static bool IsActive(string role) { var n = Get(role); try { return n != null && n.gameObject.activeSelf; } catch { return false; } }
+        internal static bool IsActive(string role) { var n = Get(role); try { return n != null && Home.ContainsKey(role); } catch { return false; } }
         internal static bool IsDown(string role) { var n = Get(role); try { return n == null || n.IsKnockedOut || n.IsDead; } catch { return true; } }
         internal static bool AllDown(params string[] roles) => roles.All(IsDown);
         internal static string Fmt(Vector3 v) => $"({v.x:0.0},{v.y:0.0},{v.z:0.0})";
@@ -420,7 +423,7 @@ namespace HylandUnderworld
         private sealed class Entry
         {
             public string NpcId, Text; public Func<bool> Visible; public Action Chosen;
-            public Il2CppScheduleOne.Dialogue.DialogueController.DialogueChoice Choice; public bool Failed;
+            public Il2CppScheduleOne.Dialogue.DialogueController.DialogueChoice Choice; public bool Failed, GuestLocalAction;
         }
         private static readonly List<Entry> All = new List<Entry>();
 
@@ -431,15 +434,20 @@ namespace HylandUnderworld
         internal static bool RemoteChosen(string npcId, string text)
         {
             var e = All.FirstOrDefault(x => x.NpcId == npcId && x.Text == text);
-            if (e == null || e.Visible == null || !e.Visible()) return false;
+            if (e == null || e.GuestLocalAction || e.Visible == null || !e.Visible()) return false;
             try { e.Chosen?.Invoke(); } catch (Exception ex) { Log.Err("GameChoice.RemoteChosen", ex); }
             return true;
         }
 
-        internal static void Add(string npcId, string text, Func<bool> visible, Action chosen)
+        internal static void Add(string npcId, string text, Func<bool> visible, Action chosen, bool guestLocalAction = false)
         {
-            All.RemoveAll(e => e.NpcId == npcId && e.Text == text);
-            All.Add(new Entry { NpcId = npcId, Text = text, Visible = visible, Chosen = chosen });
+            var existing = All.FirstOrDefault(e => e.NpcId == npcId && e.Text == text);
+            if (existing != null)
+            {
+                existing.Visible = visible; existing.Chosen = chosen; existing.GuestLocalAction = guestLocalAction;
+                return; // Keep the existing native choice and callback; rebuilding must not duplicate it.
+            }
+            All.Add(new Entry { NpcId = npcId, Text = text, Visible = visible, Chosen = chosen, GuestLocalAction = guestLocalAction });
         }
 
         internal static void Refresh()
@@ -457,8 +465,8 @@ namespace HylandUnderworld
                         var ch = new Il2CppScheduleOne.Dialogue.DialogueController.DialogueChoice();
                         ch.ChoiceText = e.Text; ch.Enabled = e.Visible(); ch.Priority = 5; ch.ShowWorldspaceDialogue = false;
                         if (ch.onChoosen == null) ch.onChoosen = new UnityEngine.Events.UnityEvent();
-                        var act = e.Chosen; string txt = e.Text;
-                        ch.onChoosen.AddListener((UnityEngine.Events.UnityAction)(() => { Log.Msg($"dialogue {n.ID}: chose '{txt}'"); if (Net.Coop && !Net.IsHost) { StorySync.RequestGameChoice(e.NpcId, txt); return; } try { act(); } catch (Exception ex) { Log.Err("GameChoice chosen", ex); } }));
+                        string txt = e.Text;
+                        ch.onChoosen.AddListener((UnityEngine.Events.UnityAction)(() => { Log.Msg($"dialogue {n.ID}: chose '{txt}'"); if (Net.Coop && !Net.IsHost && !e.GuestLocalAction) { StorySync.RequestGameChoice(e.NpcId, txt); return; } try { e.Chosen?.Invoke(); } catch (Exception ex) { Log.Err("GameChoice chosen", ex); } }));
                         dc.AddDialogueChoice(ch, 5);
                         e.Choice = ch;
                         Log.Msg($"GameChoice added '{e.Text}' to {GameNpcs.FullName(n)} (enabled={ch.Enabled})");

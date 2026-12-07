@@ -100,6 +100,14 @@ namespace HylandUnderworld
                     break;
                 case "stations":
                 {
+                    foreach (var id in new[] { "mixingstation", "chemistrystation" })
+                    {
+                        var definition = Il2CppScheduleOne.Registry.GetItem(id)?.TryCast<Il2CppScheduleOne.ItemFramework.BuildableItemDefinition>();
+                        Log.Msg($"DT station definition {id} built={definition?.BuiltItem?.name} prefab={definition?.BuiltItem?.NetworkObject?.PrefabId}");
+                    }
+                    foreach (var item in UnityEngine.Object.FindObjectsOfType<Il2CppScheduleOne.EntityFramework.GridItem>(true))
+                        if (item.ItemInstance?.ID == "mixingstation" || item.ItemInstance?.ID == "chemistrystation")
+                            Log.Msg($"DT station instance item={item.ItemInstance.ID} object={item.NetworkObject?.ObjectId} prefab={item.NetworkObject?.PrefabId} active={item.gameObject.activeInHierarchy} mixing={item.GetComponent<MixingStation>() != null} chemistry={item.GetComponent<ChemistryStation>() != null}");
                     foreach (var s in UnityEngine.Object.FindObjectsOfType<MixingStation>())
                         Log.Msg($"DT mixing station {s.GetType().Name} '{s.name}' at {s.transform.position} product={s.ProductSlot?.ItemInstance?.ID} mixer={s.MixerSlot?.ItemInstance?.ID} out={s.OutputSlot?.ItemInstance?.ID} mixTimePerItem={s.MixTimePerItem} max={s.MaxMixQuantity}");
                     foreach (var s in UnityEngine.Object.FindObjectsOfType<ChemistryStation>())
@@ -151,6 +159,8 @@ namespace HylandUnderworld
                     break;
                 }
                 case "mixclose":
+                    var currentTask=Singleton<Il2CppScheduleOne.PlayerTasks.TaskManager>.Instance?.CurrentTask;
+                    if(currentTask != null) currentTask.CancelTask();
                     var mixingUi=Singleton<Il2CppScheduleOne.UI.Stations.MixingStationInterface>.Instance;
                     if(mixingUi?.Station!=null) mixingUi.Close();
                     var chemUi=Singleton<Il2CppScheduleOne.UI.Stations.ChemistryStationInterface>.Instance;
@@ -191,6 +201,27 @@ namespace HylandUnderworld
                 {
                     var s = Nearest<MixingStation>(); if (s == null) break;
                     Log.Msg($"DT mix output: op={s.CurrentMixOperation?.ProductID} done={s.IsMixingDone} out={s.OutputSlot?.ItemInstance?.ID} x{s.OutputSlot?.Quantity} namingOpen={Il2CppScheduleOne.UI.NewMixScreen.Instance?.IsOpen}");
+                    break;
+                }
+                case "mixverify":
+                {
+                    var item=Nearest<MixingStation>()?.OutputSlot?.ItemInstance;
+                    string family=DrugFx.DrugOf(item?.ID);
+                    if (item == null || a.Count < 2 || family != a[1]) throw new InvalidOperationException("Completed mix family mismatch: " + item?.ID + " -> " + family);
+                    Log.Msg($"DT verified completed mix {item.ID} family={family} quantity={item.Quantity}");
+                    new HuIconsCommand().ExecuteCommand(new List<string>{item.ID});
+                    var inventory=PlayerSingleton<Il2CppScheduleOne.PlayerScripts.PlayerInventory>.Instance;
+                    var slots=inventory?.GetAllInventorySlots();
+                    if (slots != null && slots.Count > 3) { slots[3].ClearStoredInstance(false); slots[3].InsertItem(item.GetCopy(1)); }
+                    break;
+                }
+                case "restoredmix":
+                {
+                    string id=a.Count>1?a[1]:"";
+                    var product=Il2CppScheduleOne.Registry.GetItem(id)?.TryCast<ProductDefinition>();
+                    bool packaging=product?.ValidPackaging?.ToArray().Any(p=>p!=null && p.ID=="baggie")==true;
+                    if(product==null || DrugFx.DrugOf(id)==null || !packaging) throw new InvalidOperationException("Restored mix lost family or baggie packaging: "+id);
+                    Log.Msg($"DT restored mix PASS id={id} family={DrugFx.DrugOf(id)} validBaggie={packaging} price={product.Price} effects={string.Join(",",product.Properties.ToArray().Select(p=>p.Name))}");
                     break;
                 }
                 case "mixfinish":

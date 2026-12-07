@@ -42,17 +42,19 @@ namespace HylandUnderworld
         };
 
         private static readonly List<CrewDef> ActiveCrews = new List<CrewDef>();
+        private static int? _builtSeed;
         private static int Clock => StoryState.GetInt("SE_Clock");
 
-        internal static void ResetRuntime() => ActiveCrews.Clear();
+        internal static void ResetRuntime() { ActiveCrews.Clear(); _builtSeed = null; }
 
         private static int CrewCount => Variants.Num("RIV.count", 2, 3);
 
         private static void EnsureBuilt()
         {
-            if (!Core.WorldLoaded) return;
-            if (ActiveCrews.Count > 0) return;
+            if (!Core.WorldLoaded || (!Net.IsHost && !StorySync.HaveSnap)) return;
             Run.Ensure();
+            if (_builtSeed == Run.Seed) return;
+            ActiveCrews.Clear(); _builtSeed = Run.Seed;
             int count = CrewCount;
             var usedReg = new HashSet<EMapRegion>();
             var usedCrews = new HashSet<string>();

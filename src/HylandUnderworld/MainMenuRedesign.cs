@@ -120,7 +120,15 @@ namespace HylandUnderworld
             var go = b.gameObject;
             var rt = go.GetComponent<RectTransform>();
             b.transition = Selectable.Transition.None;
-            var shine = go.transform.Find("Shine"); if (shine != null) shine.gameObject.SetActive(false);
+            var shine = go.transform.Find("Shine");
+            if (shine != null)
+            {
+                // Native resume events still fade Shine after our restyle hides it before Awake.
+                var fader = shine.GetComponent<Il2CppScheduleOne.UI.CanvasGroupFader>();
+                if (fader != null && fader._canvasGroup == null) fader._canvasGroup = shine.GetComponent<CanvasGroup>();
+                if (fader != null && fader._canvasGroup == null) throw new InvalidOperationException("Styled button fader has no required CanvasGroup: " + go.name);
+                shine.gameObject.SetActive(false);
+            }
             var self = go.GetComponent<Image>(); if (self != null) self.color = new Color(1, 1, 1, 0); // stays a raycast target
             var le = go.GetComponent<LayoutElement>() ?? go.AddComponent<LayoutElement>();
             le.minHeight = RowH; le.preferredHeight = RowH; le.preferredWidth = ColW; le.flexibleWidth = 0;

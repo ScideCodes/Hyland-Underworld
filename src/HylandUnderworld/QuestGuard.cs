@@ -83,7 +83,7 @@ namespace HylandUnderworld
                 if (list.Count > 1)
                 {
                     // keep the quest our wrapper (Current) drives, else the first one
-                    S1API.Quests.Quest cur = title == "Fresh Blood" ? Act1Quest.Current : title == "The Rat" ? (S1API.Quests.Quest)Act2Quest.Current : title == "Outsiders" ? (S1API.Quests.Quest)Act3Quest.Current : title == "Task Force" ? (S1API.Quests.Quest)Act4Quest.Current : title == "War" ? (S1API.Quests.Quest)Act5Quest.Current : title == "Endgame" ? Act6Quest.Current : null;
+                    S1API.Quests.Quest cur = title == "Fresh Blood" ? Act1Quest.Current : title == "The Rat" ? (S1API.Quests.Quest)Act2Quest.Current : title == "Outsiders" ? (S1API.Quests.Quest)Act3Quest.Current : title == "Task Force" ? (S1API.Quests.Quest)Act4Quest.Current : title == "War" ? (S1API.Quests.Quest)Act5Quest.Current : title == "Endgame" ? Act6Quest.Current : Jobs.CurrentQuest(title);
                     var keep = GameOf(cur);
                     if (keep == null || !list.Contains(keep)) keep = list[0];
                     foreach (var q in list) if (q != keep) Remove(q, title);

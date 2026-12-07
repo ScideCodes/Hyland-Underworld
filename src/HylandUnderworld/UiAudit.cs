@@ -248,9 +248,13 @@ namespace HylandUnderworld
                 int index = -1;
                 for(int i=0;i<modes.Count;i++) if(modes[i].width == w && modes[i].height == h) { index=i; break; }
                 if(index < 0) { Log.Warn($"hu_res: native display has no {w}x{h} mode"); return; }
-                ds.ResolutionIndex = index; ds.ActiveDisplayIndex = 1; ds.DisplayMode = DisplaySettings.EDisplayMode.Windowed;
+                // Keep the host on monitor 2. A co-op guest VM may expose only
+                // one virtual display, so index 1 is not a valid guest target.
+                int display = Net.Coop && !Net.IsHost && Display.displays.Length == 1 ? 0 : 1;
+                ds.ResolutionIndex = index; ds.ActiveDisplayIndex = display; ds.DisplayMode = DisplaySettings.EDisplayMode.Windowed;
                 st.DisplaySettings = ds; st.ApplyDisplaySettings(ds);
-                Log.Msg($"hu_res -> {w}x{h}");
+                Log.Msg($"hu_res requested {w}x{h} display={display}");
+                PhoneStyle.Schedule(1f, () => Log.Msg($"hu_res actual {Screen.width}x{Screen.height}"));
             }
             catch (Exception e) { Log.Err("hu_res", e); }
         }

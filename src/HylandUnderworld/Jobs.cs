@@ -84,6 +84,7 @@ namespace HylandUnderworld
 
         // ---------- runtime ----------
         private static JobQuest _q; private static string _qId;
+        internal static S1API.Quests.Quest CurrentQuest(string title) => _q != null && TitleOf(_qId ?? "") == title ? _q : null;
         private static bool _entered; private static float _parkAt = -1f, _nextPoll;
         private static Vector3? _poi;
 
@@ -193,7 +194,7 @@ namespace HylandUnderworld
                 if (!Net.IsHost) { PollClientQuest(); return; }
                 float now = Time.realtimeSinceStartup;
                 if (_parkAt > 0 && now >= _parkAt) { _parkAt = -1f; if (!ContactNeeded()) Actors.Park("contact"); }
-                if (!Busy || !Core.WorldLoaded || !Actors.Ready || !QuestGuard.Ready || now < _nextPoll) return;
+                if (!Busy || !Core.WorldLoaded || !Actors.Restored || !QuestGuard.Ready || now < _nextPoll) return;
                 _nextPoll = now + 0.5f;
                 if (_q == null || _qId != Active) CreateQuest();
                 if (!_entered) { _entered = true; Enter(Active, Step); }

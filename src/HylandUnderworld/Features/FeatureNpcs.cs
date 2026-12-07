@@ -16,7 +16,7 @@ namespace HylandUnderworld
     /// </summary>
     internal static class FeatureLook
     {
-        internal static void Rival(NPCPrefabBuilder b, int variant) => b.WithAppearanceDefaults(a =>
+        internal static void Rival(NPCPrefabBuilder b, int variant) => b.WithVoice("cold").WithAppearanceDefaults(a =>
         {
             a.Gender = 0f; a.Height = 1.01f + 0.02f * variant; a.Weight = 0.55f + 0.08f * variant;
             a.SkinColor = variant == 1 ? new Color32(155, 112, 82, 255) : new Color32(205, 165, 138, 255);
@@ -30,7 +30,7 @@ namespace HylandUnderworld
             a.WithAccessoryLayer(Feet.Sneakers, Color.black);
         });
 
-        internal static void Crew(NPCPrefabBuilder b, int roleIdx) => b.WithAppearanceDefaults(a =>
+        internal static void Crew(NPCPrefabBuilder b, int roleIdx) => b.WithVoice("cold").WithAppearanceDefaults(a =>
         {
             a.Gender = 0f; a.Height = 0.99f; a.Weight = 0.48f;
             a.SkinColor = roleIdx == 1 ? new Color32(180, 140, 112, 255) : new Color32(210, 175, 150, 255);

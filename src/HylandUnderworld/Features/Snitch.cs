@@ -71,21 +71,24 @@ namespace HylandUnderworld
         {
             if (!Active) return;
             string id = SnitchId;
-            GameChoice.Add(id, "Pay them to stay quiet ($600)", () => Active && Net.IsHost && StoryState.GetInt("SNITCH_Clues") >= 1, () => Handle("bribe"));
-            GameChoice.Add(id, "Threaten the snitch", () => Active && Net.IsHost, () => Handle("scare"));
-            GameChoice.Add(id, "Cut them off completely", () => Active && Net.IsHost, () => Handle("cutoff"));
+            GameChoice.Add(id, "Pay them to stay quiet ($600)", () => Active && SnitchId == id && StoryState.GetInt("SNITCH_Clues") >= 1, () => Handle("bribe"), guestLocalAction: true);
+            GameChoice.Add(id, "Threaten the snitch", () => Active && SnitchId == id, () => Handle("scare"), guestLocalAction: true);
+            GameChoice.Add(id, "Cut them off completely", () => Active && SnitchId == id, () => Handle("cutoff"), guestLocalAction: true);
         }
 
         internal static void Handle(string action)
         {
+            if (action != "bribe" && action != "scare" && action != "cutoff") return;
+            if (Net.Coop && !Net.IsHost) { FeatureSync.Send("snitch." + action + ":" + SnitchId); return; }
             if (!Net.IsHost || !Active) return;
             var npc = GameNpcs.Find(SnitchId);
             string name = GameNpcs.FullName(npc);
             switch (action)
             {
                 case "bribe":
-                    if (Money.GetCashBalance() < 600f) { FeatureUtil.Notify("Not Enough Cash", "Need $600 to buy silence."); return; }
-                    Money.ChangeCashBalance(-600f);
+                    if (StoryState.GetInt("SNITCH_Clues") < 1) return;
+                    if (FeatureTransactions.Balance < 600f) { FeatureUtil.Notify("Not Enough Cash", "Need $600 to buy silence."); return; }
+                    FeatureTransactions.ChangeCash(-600);
                     StoryState.SetFlag("SNITCH_Done", true);
                     StoryState.SetString("SNITCH_Res", "bribed");
                     CaseFileSystem.Add(-3, "snitch bribed " + name);
@@ -99,7 +102,7 @@ namespace HylandUnderworld
                 case "cutoff":
                     StoryState.SetFlag("SNITCH_Done", true);
                     StoryState.SetString("SNITCH_Res", "cutoff");
-                    try { var c = Customer.UnlockedCustomers.ToArray().FirstOrDefault(x => x?.NPC?.ID == SnitchId); if (c != null) Customer.UnlockedCustomers.Remove(c); } catch { }
+                    try { var c = Customer.UnlockedCustomers.ToArray().FirstOrDefault(x => x?.NPC?.ID == SnitchId); if (c != null) FeatureContacts.Lock(c); } catch { }
                     FeatureUtil.CustomerText(SnitchId, name, "Fine, lose my number. Hope nobody comes knocking.");
                     break;
             }

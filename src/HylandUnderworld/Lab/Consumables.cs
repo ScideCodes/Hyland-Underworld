@@ -216,6 +216,8 @@ namespace HylandUnderworld
 
         internal static void OnDrinkEffectsApplied(Equippable_Cuke ec)
         {
+            // A replicated remote equippable must never change this player's needs or quantity.
+            if (Il2CppScheduleOne.DevUtilities.PlayerSingleton<Il2CppScheduleOne.PlayerScripts.PlayerInventory>.Instance?.Equippable != ec) return;
             var id = ec?.itemInstance?.ID;
             if (id == null || !id.StartsWith(Ns + ":")) return;
             string shortId = id.Substring(Ns.Length + 1);

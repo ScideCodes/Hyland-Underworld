@@ -240,6 +240,9 @@ namespace HylandUnderworld
             float wTar = DrugFx.DrugWeight("tar");
             float wLean = DrugFx.DrugWeight("lean");
             int nDowner = DrugFx.DrugDoseCount("xanax") + DrugFx.DrugDoseCount("oxy") + DrugFx.DrugDoseCount("tar") + DrugFx.DrugDoseCount("lean");
+            int nUpper = DrugFx.DrugDoseCount("crack") + DrugFx.DrugDoseCount("pcp");
+            if (nUpper >= 3 && !Overdose.PlayerDowned)
+                AddUpperOverdosePressure(diffDt * .08f * (nUpper - 1));
             float wCrack = DrugFx.DrugWeight("crack");
             float wPcp = DrugFx.DrugWeight("pcp");
             float wBlot = DrugFx.DrugWeight("blotter");
@@ -328,27 +331,28 @@ namespace HylandUnderworld
                     if (OverdoseRisk >= 0.45f && OverdoseRisk < 1f)
                         Warn("od_risk", "Overdose", "Use Narcan Spray now.", 12f, "narcan", HudTips.Kind.Danger);
                 }
-                else
+                else if (nUpper < 3)
                 {
                     OverdoseRisk = Mathf.Max(0f, OverdoseRisk - dt * 0.05f);
                 }
-
-                if (OverdoseRisk >= 1f)
-                {
-                    _odCollapse += diffDt;
-                    if (!_odLogged) { _odLogged = true; Log.Msg("DrugNeeds: Downer overdose collapse triggered!"); }
-                    if (_odCollapse >= Grace && !Overdose.HandlePlayerCollapse("downer overdose")) { TriggerDeath("downer overdose"); return; }
-                }
-                else { _odCollapse = Mathf.Max(0f, _odCollapse - dt * 1.5f); _odLogged = false; }
             }
             else
             {
                 Drowsiness = Mathf.Max(0f, Drowsiness - dt * 0.10f);
                 LeanSedation = Mathf.Max(0f, LeanSedation - dt * 0.15f);
-                OverdoseRisk = Mathf.Max(0f, OverdoseRisk - dt * 0.15f);
-                _odCollapse = 0f;
+                if (nUpper < 3) OverdoseRisk = Mathf.Max(0f, OverdoseRisk - dt * 0.15f);
                 _nodStrength = Mathf.Max(0f, _nodStrength - dt);
             }
+
+            // Both overdose sources share one timer, ticked once before drawing the overlay.
+            if (OverdoseRisk >= 1f && !Overdose.PlayerDowned)
+            {
+                _odCollapse = Mathf.Min(Grace, _odCollapse + diffDt);
+                string reason = nUpper >= 3 ? "upper overdose" : "downer overdose";
+                if (!_odLogged) { _odLogged = true; Log.Msg("DrugNeeds: " + reason + " collapse triggered!"); }
+                if (_odCollapse >= Grace && !Overdose.HandlePlayerCollapse(reason)) { TriggerDeath(reason); return; }
+            }
+            else if (!Overdose.PlayerDowned) { _odCollapse = Mathf.Max(0f, _odCollapse - dt * 1.5f); _odLogged = false; }
 
             // 4. Crack / PCP: Heart Rate, Paranoia, NPC Aggression, Come-Down Crash
             float stimW = wCrack + wPcp * 1.1f;
@@ -562,11 +566,6 @@ namespace HylandUnderworld
             OverdoseRisk = Mathf.Clamp01(OverdoseRisk + delta);
             if (OverdoseRisk >= 0.45f && OverdoseRisk < 1f)
                 Warn("upper_od", "Stimulant overdose", "Drink Water + eat an Electrolyte Bar now.", 12f, "recovery_snack", HudTips.Kind.Danger);
-            if (OverdoseRisk >= 1f)
-            {
-                _odCollapse += Time.deltaTime;
-                if (_odCollapse >= Grace && !Overdose.HandlePlayerCollapse("upper overdose")) TriggerDeath("upper overdose");
-            }
         }
 
         internal static void SetDownedOverlay(float alpha, string text)

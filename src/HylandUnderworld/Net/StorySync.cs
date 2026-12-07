@@ -373,6 +373,8 @@ namespace HylandUnderworld
                 var f = p.Split('|');
                 if (f.Length < 3 || !int.TryParse(f[1], out int idx)) { Log.Warn("StorySync: bad choose payload"); return; }
                 string role = f[0], step = Net.Dec(f[2]);
+                if (role.StartsWith("rival_",StringComparison.Ordinal) && !FeatureGuestTalk.RivalAvailable(role))
+                { Log.Msg($"StorySync: choose {role}[{idx}] from {from} REJECTED, inactive rival"); return; }
                 if (step != TalkSig()) { Log.Msg($"StorySync: choose {role}[{idx}] from {from} REJECTED, stale step"); return; }
                 if (Dup("c:" + role + ":" + idx + ":" + step)) { Log.Msg($"StorySync: choose {role}[{idx}] from {from} ignored, duplicate"); return; }
                 if (idx < 0 || idx >= Talk.OptionsOf(role).Count) { Log.Msg($"StorySync: choose {role}[{idx}] from {from} REJECTED, no such option"); return; }

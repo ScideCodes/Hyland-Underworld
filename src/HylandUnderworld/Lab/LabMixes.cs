@@ -104,6 +104,7 @@ namespace HylandUnderworld
             {
                 Validate();
                 PatchNativeType();
+                LabMixRestore.Init();
                 GameLifecycle.OnPreLoad += () => { try { PreLoad(); } catch (Exception e) { Log.Err("LabMixes.PreLoad", e); } };
                 Log.Msg($"LabMixes: Init ({Mixes.Length} curated mixes, {Mixes.Count(m => Profiles.ContainsKey(m.parent))} single-step, {Mixes.Count(m => !Profiles.ContainsKey(m.parent))} chains)");
             }
@@ -151,7 +152,9 @@ namespace HylandUnderworld
         {
             var pb = new ProductPresentationProfileBuilder()
                 .WithLooseVisual(() => LabArt.Model(did)).WithStoredVisual(() => LabArt.Model(did))
-                .WithHeldVisual(() => LabArt.Model(did), new ProductPresentationTransform(Vector3.zero, Vector3.zero, Vector3.one * (did is "lean" or "pcp" ? 0.3f : 0.55f)));
+                .WithHeldVisual(() => LabArt.Model(did), did is "lean" or "pcp"
+                    ? new ProductPresentationTransform(new Vector3(-.06f, .06f, 0f), new Vector3(0, 0, 90), Vector3.one * .18f)
+                    : new ProductPresentationTransform(Vector3.zero, Vector3.zero, Vector3.one * .55f));
             pb = LabArt.Icon(did) != null ? pb.WithIcon(() => LabArt.Icon(did)) : pb.WithGeneratedIconFromLooseVisual(256);
             ProductPresentationProfileRegistry.RegisterForProductKind(Ns, kind, pb.Build());
         }
@@ -304,15 +307,36 @@ namespace HylandUnderworld
 
         // ---------------- patches ----------------
 
+        [HarmonyPatch(typeof(MultiTypeVisualsSetter), nameof(MultiTypeVisualsSetter.ApplyVisuals), typeof(NativeProduct))]
+        internal static class DiscoveryVisualMapPatch
+        {
+            static bool Prefix(MultiTypeVisualsSetter __instance, NativeProduct product)
+            {
+                if (product == null || product.ID?.StartsWith("hyland:", StringComparison.Ordinal) != true) return true;
+                string fallback = product.DrugType == EDrugType.MDMA ? "meth" : product.DrugType == EDrugType.Heroin ? "cocaine" : null;
+                if (fallback == null) return true;
+                var definition = Registry.GetItem(fallback)?.TryCast<NativeProduct>();
+                ProductVisualsSetter target = fallback == "meth" ? __instance.MethVisuals : __instance.CocaineVisuals;
+                if (definition == null || target == null) throw new InvalidOperationException("Missing discovery visual scaffold: " + fallback);
+                // Native discovery dispatch has no MDMA/Heroin branch; S1API replaces this scaffold with the custom model afterward.
+                foreach (var visual in new ProductVisualsSetter[] { __instance.WeedVisuals, __instance.MethVisuals, __instance.CocaineVisuals, __instance.ShroomVisuals })
+                    if (visual?.VisualsContainer != null) visual.VisualsContainer.gameObject.SetActive(false);
+                target.ApplyVisuals(definition);
+                Log.Msg("LabMixes: discovery visual scaffold " + product.ID + " -> " + fallback);
+                return false;
+            }
+        }
+
         [HarmonyPatch(typeof(PM), nameof(PM.GetMixerMap))]
         internal static class MixerMapPatch
         {
             // vanilla has maps for weed/meth/coke/shrooms only
-            static void Postfix(PM __instance, EDrugType type, ref MixerMap __result)
+            static bool Prefix(PM __instance, EDrugType type, ref MixerMap __result)
             {
-                if (__result != null) return;
                 if (type == EDrugType.MDMA) __result = __instance.MethMixMap;
                 else if (type == EDrugType.Heroin) __result = __instance.CokeMixMap;
+                else return true;
+                return __result == null;
             }
         }
 

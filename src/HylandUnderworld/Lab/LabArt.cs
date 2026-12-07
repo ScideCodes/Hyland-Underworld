@@ -385,11 +385,18 @@ namespace HylandUnderworld
             catch (Exception e) { Log.Err("LabArt.OnEquip prompt", e); }
         }
 
+        private static float _nextHeldPrompt;
         internal static void LateHeldPose()
         {
             if (!Core.WorldLoaded) return;
             var eq=Il2CppScheduleOne.DevUtilities.PlayerSingleton<Il2CppScheduleOne.PlayerScripts.PlayerInventory>.Instance?.Equippable;
             var drug=DrugFx.DrugOf(eq?.itemInstance?.ID);
+            if (drug != null && Time.realtimeSinceStartup >= _nextHeldPrompt)
+            {
+                _nextHeldPrompt = Time.realtimeSinceStartup + .25f;
+                var product=eq.TryCast<Il2CppScheduleOne.Product.Product_Equippable>();
+                if (product != null) FixConsumePrompt(product);
+            }
             if (drug is "lean" or "pcp" || eq?.itemInstance?.ID==BurnerPhone.ItemId) PoseBottle(eq, eq.itemInstance.ID, false);
         }
 

@@ -138,6 +138,12 @@ namespace HylandUnderworld
         }
         internal static ulong Me => TestMe != null ? TestMe() : _me;
 
+        // Native lobby id for unattended Steam join links; do not infer it from friend presence.
+        internal static ulong LobbyId
+        {
+            get { TryAttach(); try { return _svc?._lobbySteamID.m_SteamID ?? 0; } catch { return 0; } }
+        }
+
         /// <summary>Steam id of the current lobby's owner (the host), 0 if unknown. Uses the service's own lobby id:
         /// Lobby.LobbyID can still hold the guest's original solo lobby, which made every host message look foreign.</summary>
         internal static ulong HostId

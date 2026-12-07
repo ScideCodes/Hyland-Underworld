@@ -114,6 +114,11 @@ namespace HylandUnderworld
             if (verb == "crew.hire") { var spec=CrewHiring.Specs.FirstOrDefault(s=>s.Key==arg); if(spec==null || CrewHiring.IsHired(arg)) return null; tx.Cash=spec.HireCost; }
             else if (verb == "crew.pay") { if(!CrewHiring.IsHired(arg)) return null; tx.Cash=100; }
             else if (verb == "burner.use") { tx.Item=BurnerPhone.ItemId; tx.Qty=1; }
+            else if (verb == "snitch.bribe" || verb == "snitch.scare" || verb == "snitch.cutoff")
+            {
+                if (!Snitch.Active || arg != Snitch.SnitchId || (verb == "snitch.bribe" && StoryState.GetInt("SNITCH_Clues") < 1)) return null;
+                if (verb == "snitch.bribe") tx.Cash=600;
+            }
             else if (verb == "stash.hide")
             {
                 int split=arg.LastIndexOf(':'); if(split<0 || !int.TryParse(arg.Substring(split+1),out tx.Qty) || tx.Qty<=0 || tx.Qty>10000) return null;
@@ -162,6 +167,9 @@ namespace HylandUnderworld
                         case "crew.hire": CrewHiring.Hire(arg); break;
                         case "crew.fire": CrewHiring.Fire(arg); break;
                         case "crew.pay": CrewHiring.PayBonus(arg); break;
+                        case "snitch.bribe": case "snitch.scare": case "snitch.cutoff":
+                            if (Snitch.Active && arg == Snitch.SnitchId) Snitch.Handle(verb.Substring(7));
+                            break;
                         case "burner.use": if(tx.Item==BurnerPhone.ItemId && tx.ItemLeft==1 && BurnerPhone.ExecuteUse()) Take(BurnerPhone.ItemId,1); break;
                         case "stash.loot": Stashes.Loot(arg); break;
                         case "stash.take": Stashes.TakeSafe(); break;
@@ -209,15 +217,19 @@ namespace HylandUnderworld
             else if (index == 1) Send("crew.fire:" + key);
             return true;
         }
-        private static string _crewSig;
-        internal static void ResetRuntime() { _crewSig=null; _remote=null; }
+        private static string _crewSig, _opsSig;
+        internal static void ResetRuntime() { _crewSig=null; _opsSig=null; _remote=null; FeatureGuestTalk.ResetRuntime(); }
         internal static void Tick()
         {
             if(!Core.WorldLoaded) return;
             if (!Net.IsHost && StorySync.HaveSnap)
             {
+                FeatureGuestTalk.Tick();
                 string sig = string.Join("|", CrewHiring.Specs.Select(s => s.Key + ":" + CrewHiring.IsHired(s.Key) + ":" + CrewHiring.LoyaltyOf(s.Key) + ":" + Actors.IsActive(s.ActorRole)));
                 if (sig != _crewSig) { _crewSig = sig; CrewHiring.BuildGuestTalk(); CrewOpsApp.Inst?.Refresh(); }
+                string opsSig = Run.Seed + "|" + string.Join("|", StoryState.Data.Ints.Where(p => p.Key.StartsWith("TURF_") || p.Key.StartsWith("RIV_") || p.Key.StartsWith("STASH_") || p.Key.StartsWith("BURN_")).OrderBy(p=>p.Key))
+                    + "|" + string.Join("|", StoryState.AllStrings().Where(p => p.Key.StartsWith("TURF_") || p.Key.StartsWith("STASH_") || p.Key.StartsWith("BURN_")).OrderBy(p=>p.Key));
+                if (opsSig != _opsSig) { _opsSig = opsSig; CrewOpsApp.Inst?.Refresh(); TurfMapApp.Inst?.Refresh(); MapPins.RefreshNow(); }
             }
             foreach(var tx in Pending.Values.ToArray())
             {

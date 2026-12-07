@@ -65,6 +65,7 @@ namespace HylandUnderworld
             Contact.RemotePhones.Clear();
             CaseFileSystem.Log.Clear();
             FeatureUtil.Notifications.Clear();
+            GameChoice.Entries.Clear();
             Jobs.Busy = false;
             Jobs.NetStep = "";
             Jobs.CompletedClientQuests.Clear();
@@ -101,6 +102,10 @@ namespace HylandUnderworld
             CashSync.Init();
             JobsRaidsSync.Init();
             FeatureTransactions.Init();
+            Overdose.ResetRuntime(); Overdose.Init(); FeatureContacts.ResetRuntime();
+            Places.TestPlayers.Clear();
+            foreach(var code in new[]{hostId,me,76561198000000002UL,76561198000000003UL}.Distinct()) Places.TestPlayers.Add(new Player{PlayerCode=code.ToString()});
+            Player.Local=Places.TestPlayers.First(p=>p.PlayerCode==me.ToString());
             PlugNpcs.Init();
             StoryState.ResetRuntime();
             StorySync.Dirty = false;
@@ -111,6 +116,27 @@ namespace HylandUnderworld
             Core.WorldLoaded = loaded;
             if (loaded) StorySync.OnWorldLoaded();
         }
+        public static void OdCommand(string command) => Overdose.Command(new List<string>{command});
+        public static void OdTick(float delta) { Time.deltaTime=delta; Time.realtimeSinceStartup+=delta; Overdose.Tick(); }
+        public static bool OdDown() => Overdose.PlayerDowned;
+        public static string OdToken() => (string)typeof(Overdose).GetField("_downToken",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static).GetValue(null);
+        public static int OdCount() => ((System.Collections.IDictionary)typeof(Overdose).GetField("DownPlayers",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static).GetValue(null)).Count;
+        public static void OdNarcan() => Overdose.OnNarcanUsed();
+        public static void OdSend(string channel,string payload) => Net.Send(channel,payload);
+        public static void OdDistance(float metres) { foreach(var p in Places.TestPlayers) p.transform.position=new Vector3(p.IsLocalPlayer?0:metres,0,0); }
+        public static void ContactSetup()
+        {
+            Il2CppScheduleOne.Economy.Customer.UnlockedCustomers.Clear(); Il2CppScheduleOne.Economy.Customer.LockedCustomers.Clear();
+            Il2CppScheduleOne.Economy.Customer.UnlockedCustomers.Add(new(){NPC=new(){ID="audit_contact"}});
+        }
+        public static void ContactLock() => FeatureContacts.Lock(Il2CppScheduleOne.Economy.Customer.UnlockedCustomers.Single());
+        public static void ContactRegain()
+        { var c=Il2CppScheduleOne.Economy.Customer.LockedCustomers.Single(); Il2CppScheduleOne.Economy.Customer.LockedCustomers.Remove(c); Il2CppScheduleOne.Economy.Customer.UnlockedCustomers.Add(c); FeatureContacts.Poll(); }
+        public static bool ContactIsLocked() => Il2CppScheduleOne.Economy.Customer.LockedCustomers.Any(c=>c.NPC.ID=="audit_contact");
+        public static void FeatureUiProbe() { TurfMapApp.Inst=new(); CrewOpsApp.Inst=new(); }
+        public static (int turf,int ops) FeatureRefreshCounts() => (TurfMapApp.Inst.Refreshes,CrewOpsApp.Inst.Refreshes);
+        public static void FeatureUiChange()
+        { StoryState.SetInt("TURF_Northtown",77); StoryState.SetInt("STASH_SafeUnits",2); StoryState.SetString("STASH_SafeItem","molly"); StoryState.SetInt("BURN_ReadyAt",24); }
 
         public static void SetActorsReady(bool ready) => Actors.Ready = ready;
         public static void SetTime(int day, int hour) { TimeManager.ElapsedDays = day; TimeManager.CurrentTime = hour * 100; }
@@ -134,6 +160,7 @@ namespace HylandUnderworld
             CashSync.Poll();
             JobsRaidsSync.Tick();
             FeatureTransactions.Tick();
+            FeatureContacts.Poll();
             PlugNpcs.Poll();
         }
 
@@ -252,6 +279,25 @@ namespace HylandUnderworld
         public static int GetCaseFileLogCount() => CaseFileSystem.Log.Count;
 
         public static void GuestSendFeature(string action) => FeatureTransactions.Send(action);
+        public static void ConfigureSnitch(string id)
+        {
+            StoryState.SetString("SNITCH_Id",id); StoryState.SetFlag("SNITCH_Done",false); StoryState.SetInt("SNITCH_Clues",1);
+            Snitch.HookDialogue(); StorySync.Dirty=true;
+        }
+        public static int VisibleSnitchChoices() => GameChoice.Entries.Count(e=>e.Id==Snitch.SnitchId && e.Visible());
+        public static void ResolveSnitch(string action) => Snitch.Handle(action);
+        private static int _rivalChoices;
+        public static void ConfigureRival(bool defeated)
+        {
+            StoryState.SetInt("SE_Clock",10); StoryState.SetFlag("RIV_0_Spawned",true);
+            StoryState.SetString("V_RIV.0.name","Test Rivals"); StoryState.SetInt("RIV_0_DownUntil",defeated?100:0);
+            Actors.Place("rival_0",new Vector3(3,0,3));
+            Talk.Set("rival_0","Host menu",new List<Talk.Opt> { new(){Text="Scare",Do=()=>_rivalChoices++}, new(){Text="Fight"}, new(){Text="Report"} });
+            StorySync.Dirty=true;
+        }
+        public static int RivalOptionCount() => Talk.OptionsOf("rival_0").Count;
+        public static int RivalChoiceCount() => _rivalChoices;
+        public static void PickRival() => StorySync.RequestChoose("rival_0",0,StorySync.TalkSig());
         public static bool IsCrewHired(string key) => CrewHiring.IsHired(key);
         public static int GetCrewBonusCalls() => CrewHiring.BonusCalls;
         public static void SetBurnerResult(bool ok) => BurnerPhone.NextOk = ok;

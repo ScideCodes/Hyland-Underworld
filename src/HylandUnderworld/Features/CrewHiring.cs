@@ -30,8 +30,8 @@ namespace HylandUnderworld
         internal static readonly RoleSpec[] Specs =
         {
             new RoleSpec { Key="lookout", ActorRole="hire_lookout", Name="Lookout (Dante)", HireCost=350, Wage=120, Desc="Warns you of nearby police patrols and rival dealers." },
-            new RoleSpec { Key="runner", ActorRole="hire_runner", Name="Runner (Toby)", HireCost=500, Wage=160, Desc="Moves product from your safe stash/bag; small bust risk." },
-            new RoleSpec { Key="chemist", ActorRole="hire_chemist", Name="Chemist (Dr. Eli)", HireCost=650, Wage=200, Desc="Cooks unlocked lab drug batches hourly (+scorch risk if disloyal)." },
+            new RoleSpec { Key="runner", ActorRole="hire_runner", Name="Runner (Toby)", HireCost=500, Wage=160, Desc="Sells safe-stash units every 2 hours into the host treasury; small bust risk." },
+            new RoleSpec { Key="chemist", ActorRole="hire_chemist", Name="Chemist (Dr. Eli)", HireCost=650, Wage=200, Desc="Delivers one unlocked lab drug to the host every 3 hours; scorch risk if disloyal." },
         };
 
         internal static bool IsHired(string role) => StoryState.GetFlag($"CREW_{role}_On");
@@ -108,23 +108,30 @@ namespace HylandUnderworld
             CrewOpsApp.Inst?.Refresh();
         }
 
+        private static int _lookoutClock = int.MinValue;
+        internal static void ResetRuntime() => _lookoutClock = int.MinValue;
+        internal static void LookoutPoll()
+        {
+            if (!Core.WorldLoaded || (!Net.IsHost && !StorySync.HaveSnap)) return;
+            int clock = StoryState.GetInt("SE_Clock");
+            if (!IsHired("lookout")) { _lookoutClock = int.MinValue; return; }
+            if (_lookoutClock == clock) return;
+            _lookoutClock = clock;
+            var me = Places.PlayerPos();
+            int nearCops = UnityEngine.Object.FindObjectsOfType<PoliceOfficer>()
+                .Count(o => o != null && o.isActiveAndEnabled && Vector3.Distance(me, o.transform.position) < 28f);
+            int nearRivals = Rivals.AllCrews().Count(c => !Rivals.IsBeaten(c.Index) && Actors.IsActive(c.Role)
+                && Vector3.Distance(me, Actors.Get(c.Role).Position) < 28f);
+            if (nearCops + nearRivals > 0) FeatureUtil.Notify("Lookout Alert", $"Nearby: {nearCops} patrol unit(s), {nearRivals} rival crew(s).");
+        }
+
         internal static void OnHour()
         {
             if (!Net.IsHost || StoryState.Act < 1) return;
             int clock = StoryState.GetInt("SE_Clock");
 
-            // 1. Lookout: warn of nearby police officers or active rivals
-            if (IsHired("lookout"))
-            {
-                try
-                {
-                    var me = Places.PlayerPos();
-                    int nearCops = UnityEngine.Object.FindObjectsOfType<PoliceOfficer>()
-                        .Count(o => o != null && o.isActiveAndEnabled && Vector3.Distance(me, o.transform.position) < 28f);
-                    if (nearCops > 0) FeatureUtil.Notify("Lookout Alert", $"{nearCops} patrol unit(s) spotted nearby!");
-                }
-                catch { }
-            }
+            // Each client checks proximity locally from the mirrored hire/clock state.
+            LookoutPoll();
 
             // 2. Runner: moves up to 2 safe-stash units hourly
             if (IsHired("runner") && Stashes.SafeUnits > 0 && clock % 2 == 0)
@@ -162,6 +169,7 @@ namespace HylandUnderworld
                     else
                     {
                         LabContent.Give("hyland:products/" + unlocked, 1);
+                        FeatureUtil.Notify("Chemist Delivery", $"Dr. Eli delivered 1x {unlocked} to the host's bag.");
                         StoryState.SetInt("CREW_Cooked", StoryState.GetInt("CREW_Cooked") + 1);
                         Log.Msg($"CrewHiring: chemist cooked 1x {unlocked}");
                     }

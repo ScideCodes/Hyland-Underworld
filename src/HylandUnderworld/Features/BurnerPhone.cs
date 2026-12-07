@@ -166,8 +166,7 @@ namespace HylandUnderworld
                 {
                     int idx = rng.Next(list.Count);
                     var c = list[idx]; list.RemoveAt(idx);
-                    Customer.UnlockedCustomers.Remove(c);
-                    if (!Customer.LockedCustomers.Contains(c)) Customer.LockedCustomers.Add(c);
+                    FeatureContacts.Lock(c);
                     dropped.Add(GameNpcs.FullName(c.NPC));
                 }
             }

@@ -21,6 +21,82 @@ namespace HylandUnderworld
             if (!Core.WorldLoaded) return;
             string op = args.Count > 0 ? args[0] : "state";
             var ph = Phone.Instance;
+            if (op == "schedule")
+            {
+                var fixture = new GameObject("HU_DisposableScheduleLifetimeCheck");
+                fixture.SetActive(false);
+                var action = fixture.AddComponent<Il2CppScheduleOne.NPCs.Schedules.NPCSignal_UseATM>();
+                if (action == null) throw new InvalidOperationException("Native ATM schedule fixture missing");
+                UnityEngine.Object.DestroyImmediate(action);
+                if (action != null) throw new InvalidOperationException("Schedule fixture was not destroyed");
+                action.End();
+                UnityEngine.Object.DestroyImmediate(fixture);
+                Log.Msg("Audit PASS destroyed native schedule completion");
+                return;
+            }
+            if (op == "dialogueclose")
+            {
+                foreach(var npc in UnityEngine.Object.FindObjectsOfType<Il2CppScheduleOne.NPCs.NPC>())
+                    if(npc?.DialogueHandler?.IsDialogueInProgress==true) npc.DialogueHandler.EndDialogue();
+                Log.Msg("Audit closed native NPC dialogue"); return;
+            }
+            if (op == "reply")
+            {
+                var conversation=Actors.Vince?.gameObject?.GetComponent<Il2CppScheduleOne.NPCs.NPC>()?.MSGConversation;
+                if(conversation==null) { Log.Warn("Audit story conversation unavailable"); return; }
+                conversation.EnsureUIExists(); ph?.SetIsOpen(true);
+                Il2CppScheduleOne.UI.Phone.Messages.MessagesApp.Instance?.SetOpen(true);
+                Il2CppScheduleOne.UI.Phone.Messages.MessagesApp.Instance?.SetCurrentConversation(conversation);
+                conversation.SetOpen(true);
+                var ma = Il2CppScheduleOne.UI.Phone.Messages.MessagesApp.Instance;
+                string hdrTxt = ma?.dialoguePageNameText?.text ?? "<null>";
+                var sender = conversation._sender;
+                Log.Msg($"Audit native story conv id='{conversation.ConversationId}' contact='{conversation.ContactName}' senderName='{sender?._name}' senderNpc='{sender?._npcId}' pageNameText='{hdrTxt}'");
+                if (ma?.dialoguePage != null)
+                {
+                    foreach (var t in ma.dialoguePage.GetComponentsInChildren<UnityEngine.UI.Text>(true))
+                        if (!string.IsNullOrEmpty(t?.text)) Log.Msg($"  dialoguePage Text {t.name}='{t.text}'");
+                    foreach (var t in ma.dialoguePage.GetComponentsInChildren<Il2CppTMPro.TMP_Text>(true))
+                        if (!string.IsNullOrEmpty(t?.text)) Log.Msg($"  dialoguePage TMP {t.name}='{t.text}'");
+                }
+                var responses=conversation.currentResponses?.ToArray();
+                Log.Msg("Audit native story replies active="+conversation.AreResponsesActive+" labels="+string.Join(" | ",responses?.Select(r=>r.label) ?? Enumerable.Empty<string>()));
+                if(args.Count>1)
+                {
+                    string label=string.Join(" ",args.Skip(1));
+                    var response=responses?.FirstOrDefault(r=>r.label==label);
+                    if(response==null || !conversation.AreResponsesActive) { Log.Warn("Audit native story reply unavailable: "+label); return; }
+                    conversation.ResponseChosen(response,true);
+                    Log.Msg("Audit native story reply selected: "+label);
+                }
+                return;
+            }
+            if (op == "texts20" || op == "ending_reset")
+            {
+                if(!Net.IsHost || Il2CppScheduleOne.Persistence.LoadManager.Instance?.ActiveSaveInfo?.SaveSlotNumber!=5) return;
+                if(op=="texts20")
+                {
+                    for(int i=1;i<=20;i++) Contact.Text("[Disposable co-op replay test] message "+i.ToString("D2"));
+                    Log.Msg("Audit sent20 labelled test texts through production story transport");
+                }
+                else
+                {
+                    EndingCard.Close(); StoryState.RemovePrefix("A6_");
+                    StoryState.SetString("Ending",""); StoryState.SetString("EndingCard","");
+                    StoryState.Act=6; Act6.Start("disposable ending replay");
+                }
+                return;
+            }
+            if (op == "snitchmenu" || op == "snitchbribe")
+            {
+                if (!Net.IsHost || Il2CppScheduleOne.Persistence.LoadManager.Instance?.ActiveSaveInfo?.SaveSlotNumber != 5) return;
+                var target=GameNpcs.Find(Snitch.SnitchId);
+                if (target == null || !Snitch.Active) { Log.Warn("Audit snitch target unavailable"); return; }
+                Places.Teleport(target.transform.position+target.transform.forward*2f);
+                Snitch.HookDialogue(); GameChoice.Refresh();
+                GameChoice.Drive(Snitch.SnitchId,op=="snitchmenu"?"open":"Pay them to stay quiet ($600)");
+                return;
+            }
             if (op == "customer") { AuditCoop.CustomerCommand(args); return; }
             if (op == "replay") { if(Net.Coop && !Net.IsHost) Net.Send("story.hello","0"); return; }
             if (op == "history")
@@ -54,7 +130,7 @@ namespace HylandUnderworld
             }
             else if (op == "resume")
             {
-                Il2CppScheduleOne.UI.PauseMenu.Instance?.Resume();
+                ResumeIfPaused();
                 Log.Msg("Audit resumed through native PauseMenu API");
             }
             else if (op == "phone" && args.Count > 1 && args[1] == "close")
@@ -183,6 +259,8 @@ namespace HylandUnderworld
             {
                 var eq=PlayerSingleton<PlayerInventory>.Instance?.Equippable;
                 if(eq==null) return;
+                Log.Msg($"Audit held equippable active={eq.gameObject.activeInHierarchy} id={eq.itemInstance?.ID} family={DrugFx.DrugOf(eq.itemInstance?.ID)}");
+                foreach(var renderer in eq.GetComponentsInChildren<Renderer>(true)) Log.Msg($"Audit held renderer {renderer.name} active={renderer.gameObject.activeInHierarchy} enabled={renderer.enabled} layer={renderer.gameObject.layer}");
                 foreach(var t in eq.GetComponentsInChildren<Transform>(true).Where(t=>t.name.StartsWith("HU_"))) Log.Msg($"Audit held {t.name} scale={t.lossyScale} cameraBounds={FeatureArt.LocalBounds(Camera.main.transform,t)}");
             }
             else if(op == "snapshot")
@@ -230,6 +308,15 @@ namespace HylandUnderworld
             }
             else if (op == "transaction" && args.Count > 1) FeatureTransactions.DebugAction(args[1]);
             else if (op == "counter") PhoneStyle.Debug(new[] { "phone_counter" });
+            else if (op == "respawn")
+            {
+                var ds = UnityEngine.Object.FindObjectOfType<Il2CppScheduleOne.UI.DeathScreen>();
+                if (ds != null && ds.isOpen) ds.RespawnClicked();
+            }
+            else if (op == "disconnect")
+            {
+                Il2CppScheduleOne.Persistence.LoadManager.Instance?.ExitToMenu(null, null, false);
+            }
             else if (op == "state")
             {
                 Log.Msg($"Audit state slot={Il2CppScheduleOne.Persistence.LoadManager.Instance?.ActiveSaveInfo?.SaveSlotNumber} host={Net.IsHost} coop={Net.Coop} seed={Run.Seed} cash={Cash.Balance} safe={Stashes.SafeUnits}x{Stashes.SafeItem} screen={Screen.width}x{Screen.height} settings={ModSettings.Summary()}");
@@ -237,6 +324,74 @@ namespace HylandUnderworld
                 foreach (var t in StoryState.AllStrings().Where(p => p.Key.StartsWith("RAVE_") || p.Key.StartsWith("STASH_") || p.Key.StartsWith("Ending"))) Log.Msg($"Audit persisted {t.Key}={t.Value}");
                 DrugFx.Describe(); DrugNeeds.DebugCmd(new List<string> { "status" });
             }
+            else if (op == "pause")
+            {
+                var menu = Il2CppScheduleOne.UI.PauseMenu.Instance;
+                if (menu != null && !menu.IsPaused) menu.Pause();
+                Log.Msg("Audit paused through native PauseMenu API");
+            }
+            else if (op == "weather")
+            {
+                var manager = NetworkSingleton<Il2CppScheduleOne.Weather.EnvironmentManager>.Instance;
+                var volumes = manager?._activeWeatherVolumes;
+                if (volumes == null || volumes.Count == 0) throw new InvalidOperationException("Weather volumes unavailable after load");
+                for (int i = 0; i < volumes.Count; i++)
+                    if (volumes[i] == null) throw new InvalidOperationException("Weather volume still unspawned after load");
+                manager.GetCurrentWeather(out string active, out string neighbour, out float blend);
+                Log.Msg($"Audit PASS weather volumes={volumes.Count} active={active} neighbour={neighbour} blend={blend}");
+            }
+            else if (op == "faders")
+            {
+                foreach (var fader in Resources.FindObjectsOfTypeAll<Il2CppScheduleOne.UI.CanvasGroupFader>())
+                {
+                    if (!fader.gameObject.scene.IsValid()) continue;
+                    string path = fader.name;
+                    for (var parent = fader.transform.parent; parent != null; parent = parent.parent) path = parent.name + "/" + path;
+                    Log.Msg($"Audit fader {path} active={fader.gameObject.activeInHierarchy} cached={fader._canvasGroup != null} attached={fader.GetComponent<CanvasGroup>() != null}");
+                }
+            }
+            else if (op == "ragdoll")
+            {
+                var avatar = Actors.Get("crew1")?.gameObject?.GetComponentInChildren<Il2CppScheduleOne.AvatarFramework.Avatar>(true);
+                if (avatar == null || !Actors.IsActive("crew1")) throw new InvalidOperationException("Place crew1 before the ragdoll regression");
+                for (int i = 0; i < 3; i++)
+                {
+                    avatar.EnableRagdoll();
+                    if (avatar.ActiveRagdoll?.RootRigidbody == null) throw new InvalidOperationException("Ragdoll construction failed");
+                    avatar.DisableRagdoll();
+                }
+                Log.Msg("Audit PASS ragdoll construction/release/reconstruction three times in one frame");
+            }
+            else if (op == "object" && args.Count > 1)
+            {
+                if (!int.TryParse(args[1], out int id)) throw new ArgumentException("Expected a native network object ID");
+                foreach (var item in Resources.FindObjectsOfTypeAll<Il2CppFishNet.Object.NetworkObject>())
+                {
+                    if (item.ObjectId != id) continue;
+                    string path = item.name;
+                    for (var parent = item.transform.parent; parent != null; parent = parent.parent) path = parent.name + "/" + path;
+                    Log.Msg($"Audit network object {id} path={path} active={item.gameObject.activeInHierarchy} prefab={item.PrefabId} nested={item.IsNested} parent={item.CurrentParentNetworkObject?.ObjectId} children={item.ChildNetworkObjects?.Count} runtimeChildren={item.RuntimeChildNetworkObjects?.Count}");
+                }
+            }
+            else if (op == "lifecycle")
+            {
+                foreach (string role in Actors.Roles)
+                {
+                    var npc = Actors.Get(role)?.gameObject?.GetComponent<Il2CppScheduleOne.NPCs.NPC>();
+                    if (npc == null) continue;
+                    var b = npc.GetComponentInChildren<Il2CppScheduleOne.NPCs.Behaviour.NPCBehaviour>(true);
+                    var avatar = npc.GetComponentInChildren<Il2CppScheduleOne.AvatarFramework.Avatar>(true);
+                    var voice = npc.GetComponentInChildren<Il2CppScheduleOne.VoiceOver.VOEmitter>(true);
+                    Log.Msg($"Lifecycle parent {role} nested={npc.NetworkObject?.IsNested} parent={npc.NetworkObject?.CurrentParentNetworkObject?.ObjectId}/{npc.NetworkObject?.CurrentParentNetworkObject?.name} transformParent={npc.transform.parent?.name} prefab={npc.NetworkObject?.PrefabId}");
+                    Log.Msg($"Lifecycle {role} object={npc.NetworkObject?.ObjectId} active={npc.gameObject.activeInHierarchy} behaviour={b?.activeBehaviour?.name} stack={b?.behaviourStack?.Count} enabled={b?.enabledBehaviours?.Count} ragdoll={avatar?.Ragdolled} bodies={avatar?.GetComponentsInChildren<Rigidbody>(true).Length} voice={voice?._currentDatabase?.name}/{voice?._defaultDatabase?.name}/{voice?._defaultVODatabase?.name} conversation={npc.MSGConversation?.ConversationId}");
+                }
+            }
+        }
+
+        internal static void ResumeIfPaused()
+        {
+            var menu = Il2CppScheduleOne.UI.PauseMenu.Instance;
+            if (menu?.IsPaused == true) menu.Resume();
         }
     }
 }

@@ -393,7 +393,7 @@ namespace HylandUnderworld
                 try
                 {
                     Log.Msg("Police: triggering SleepController.StartSleep() with KO officer beside player/home");
-                    SleepController.Instance?.StartSleep();
+                    DebugStartSleep();
                 }
                 catch (Exception e) { Log.Err("DebugVerifySleepingCop.StartSleep", e); }
                 return;
@@ -402,6 +402,14 @@ namespace HylandUnderworld
             var st = StationPos(placed);
             var nearOfficers = PoliceOfficer.Officers?.ToArray()?.Count(o => o != null && Vector3.Distance(o.transform.position, Places.PlayerPos()) < 10f) ?? 0;
             Log.Msg($"Police: verify sleeping-cop relocation placed={Actors.Fmt(placed)} station={Actors.Fmt(st)} officersWithin10mOfPlayer={nearOfficers}");
+        }
+
+        internal static void DebugStartSleep()
+        {
+            var menu = SleepMenu.Instance;
+            if (menu == null) throw new InvalidOperationException("Native sleep menu unavailable");
+            if (!menu.IsMenuOpen) menu.OpenMenu();
+            menu.SleepButtonPressed();
         }
 
         internal static void DebugCloseSleepAndVerify()
@@ -414,12 +422,15 @@ namespace HylandUnderworld
                 var ru = UnityEngine.Object.FindObjectOfType<RankUpCanvas>();
                 bool ruOpen = ru != null && ru.IsInProgress;
                 if (ruOpen) ru.EndEvent();
+                var reg = UnityEngine.Object.FindObjectOfType<Il2CppScheduleOne.UI.RegionUnlockedCanvas>();
+                bool regOpen = reg != null && reg.IsInProgress;
+                if (regOpen) reg.EndEvent();
                 var sc = SleepController.Instance;
                 var pp = Places.PlayerPos();
                 int near = PoliceOfficer.Officers?.ToArray()?.Count(o => o != null && Vector3.Distance(o.transform.position, pp) < 15f) ?? 0;
                 var lvl = Player.Local?.CrimeData?.CurrentPursuitLevel ?? PlayerCrimeData.EPursuitLevel.None;
                 bool arrested = Player.Local?.IsArrested ?? false;
-                Log.Msg($"Police: post-sleep check dailySummaryWasOpen={dsOpen} rankUpWasOpen={ruOpen} sleepInProgress={sc?.IsSleepInProgress} nearOfficers15m={near} pursuit={lvl} arrested={arrested}");
+                Log.Msg($"Police: post-sleep check dailySummaryWasOpen={dsOpen} rankUpWasOpen={ruOpen} regionUnlockedWasOpen={regOpen} sleepInProgress={sc?.IsSleepInProgress} nearOfficers15m={near} pursuit={lvl} arrested={arrested}");
             }
             catch (Exception e) { Log.Err("PoliceFix.DebugCloseSleepAndVerify", e); }
         }

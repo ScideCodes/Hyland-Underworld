@@ -4,6 +4,7 @@
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
+    <AuditOverdoseSource Condition="'$(AuditOverdoseSource)' == ''">../../../src/HylandUnderworld/Features/Overdose.cs</AuditOverdoseSource>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../../src/HylandUnderworld/Net/Net.cs" Link="Net/Net.cs" />
@@ -14,6 +15,11 @@
     <Compile Include="../../../src/HylandUnderworld/Net/CashSync.cs" Link="Net/CashSync.cs" />
     <Compile Include="../../../src/HylandUnderworld/StoryState.cs" Link="StoryState.cs" />
     <Compile Include="../../../src/HylandUnderworld/Features/FeatureTransactions.cs" Link="Features/FeatureTransactions.cs" />
+    <Compile Include="../../../src/HylandUnderworld/Features/Snitch.cs" Link="Features/Snitch.cs" />
+    <Compile Include="../../../src/HylandUnderworld/Features/FeatureSync.cs" Link="Features/FeatureSync.cs" />
+    <Compile Include="../../../src/HylandUnderworld/Features/FeatureGuestTalk.cs" Link="Features/FeatureGuestTalk.cs" />
+    <Compile Include="../../../src/HylandUnderworld/Features/FeatureContacts.cs" Link="Features/FeatureContacts.cs" />
+    <Compile Include="$(AuditOverdoseSource)" Link="Features/Overdose.cs" />
     <Compile Include="../../../src/HylandUnderworld/Lab/PlugNpcs.cs" Link="Lab/PlugNpcs.cs" />
   </ItemGroup>
 </Project>

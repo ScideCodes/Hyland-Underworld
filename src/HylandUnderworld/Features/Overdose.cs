@@ -24,6 +24,7 @@ namespace HylandUnderworld
         private static string _downToken = "";
         private static float _nextReport;
         private static bool _applyingRevive;
+        private static bool _reportedLocalDown, _reportedStates;
         private static readonly HashSet<string> RevivedTokens = new();
 
         internal static void Init()
@@ -40,6 +41,7 @@ namespace HylandUnderworld
             Net.On("od.states", (from, payload) =>
             {
                 if (!JobsRaidsSync.FromHost(from)) return;
+                DownPlayers.Clear(); // The host sends a complete current roster, including an empty clear.
                 foreach (var line in payload.Split('\n'))
                 {
                     var f = line.Split('|');
@@ -64,7 +66,12 @@ namespace HylandUnderworld
 
         private static void AcceptDown(string code, string token, float left)
         {
-            if (left <= 0f) { DownPlayers.Remove(code); return; }
+            if (left <= 0f)
+            {
+                if (Guid.TryParseExact(token, "N", out _)) RevivedTokens.Add(token);
+                if (!DownPlayers.TryGetValue(code, out var current) || current.Token == token) DownPlayers.Remove(code);
+                return;
+            }
             if (!Guid.TryParseExact(token, "N", out _)) return;
             if (RevivedTokens.Contains(token)) return;
             DownPlayers[code] = new Down { Token = token, Until = Time.realtimeSinceStartup + Mathf.Clamp(left, 0f, 18f) };
@@ -94,7 +101,7 @@ namespace HylandUnderworld
         internal static void OnNarcanUsed()
         {
             if (_applyingRevive) return;
-            if (PlayerDowned) { PlayerDowned = false; DownedLeft = 0f; _downToken = ""; Log.Msg("Overdose: Narcan ended local downed window"); return; }
+            if (PlayerDowned) { ClearLocalDown(); Log.Msg("Overdose: Narcan ended local downed window"); return; }
             string code = NearbyDown();
             if (code == null || !DownPlayers.TryGetValue(code, out var down)) return;
             string rescuer = GamePlayer.Local?.PlayerCode;
@@ -102,32 +109,54 @@ namespace HylandUnderworld
             else Net.Send("od.revive", rescuer + "|" + code + "|" + down.Token);
         }
 
-        internal static void ResetRuntime() { PlayerDowned = false; DownedLeft = 0f; _downToken = ""; DownPlayers.Clear(); RevivedTokens.Clear(); _nextReport = 0f; _applyingRevive = false; }
+        private static void ClearLocalDown()
+        {
+            string code = GamePlayer.Local?.PlayerCode;
+            if (!string.IsNullOrEmpty(_downToken)) RevivedTokens.Add(_downToken);
+            if (!string.IsNullOrEmpty(code))
+            {
+                DownPlayers.Remove(code);
+                if (Net.Coop && !Net.IsHost && (PlayerDowned || _reportedLocalDown))
+                    Net.Send("od.down", code + "|" + _downToken + "|0.00");
+            }
+            PlayerDowned = false; DownedLeft = 0f; _downToken = ""; _reportedLocalDown = false;
+            if (Net.Coop && Net.IsHost) SendStates();
+        }
+
+        private static void SendStates()
+        {
+            bool active = DownPlayers.Count > 0;
+            if (active || _reportedStates)
+                Net.Send("od.states", string.Join("\n", DownPlayers.Select(p => p.Key + "|" + p.Value.Token + "|" + Mathf.Max(0f, p.Value.Until - Time.realtimeSinceStartup).ToString("F2", System.Globalization.CultureInfo.InvariantCulture))));
+            _reportedStates = active;
+        }
+
+        internal static void ResetRuntime() { PlayerDowned = false; DownedLeft = 0f; _downToken = ""; DownPlayers.Clear(); RevivedTokens.Clear(); _nextReport = 0f; _applyingRevive = false; _reportedLocalDown = false; _reportedStates = false; }
 
         internal static void Tick()
         {
-            if (!Core.WorldLoaded || GamePlayer.Local?.Health?.IsAlive == false) { ResetRuntime(); return; }
+            if (!Core.WorldLoaded) { ResetRuntime(); return; }
+            if (GamePlayer.Local?.Health?.IsAlive == false)
+            {
+                if (PlayerDowned || _reportedLocalDown) ClearLocalDown();
+                return;
+            }
             if (Net.Coop && Time.realtimeSinceStartup >= _nextReport)
             {
                 _nextReport = Time.realtimeSinceStartup + 1f;
                 string code = GamePlayer.Local?.PlayerCode;
                 if (PlayerDowned && string.IsNullOrEmpty(_downToken)) _downToken = Guid.NewGuid().ToString("N");
-                if (!string.IsNullOrEmpty(code))
+                foreach (var key in DownPlayers.Where(p => p.Value.Until <= Time.realtimeSinceStartup || !Places.Players().Any(player => player.PlayerCode == p.Key)).Select(p=>p.Key).ToArray()) DownPlayers.Remove(key);
+                if (!string.IsNullOrEmpty(code) && PlayerDowned)
                 {
-                    if (Net.IsHost) AcceptDown(code, _downToken, PlayerDowned ? DownedLeft : 0f);
-                    else Net.Send("od.down", code + "|" + _downToken + "|" + (PlayerDowned ? DownedLeft : 0f).ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
+                    if (Net.IsHost) AcceptDown(code, _downToken, DownedLeft);
+                    else Net.Send("od.down", code + "|" + _downToken + "|" + DownedLeft.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
+                    _reportedLocalDown = true;
                 }
-                if (Net.IsHost) Net.Send("od.states", string.Join("\n", DownPlayers.Select(p => p.Key + "|" + p.Value.Token + "|" + Mathf.Max(0f, p.Value.Until - Time.realtimeSinceStartup).ToString("F2", System.Globalization.CultureInfo.InvariantCulture))));
+                if (Net.IsHost) SendStates();
             }
             float dt = Time.deltaTime;
             if (dt <= 0f || dt > 0.5f) dt = 0.016f;
-
-            // Stacked uppers contribution toward OD
-            int uppers = DrugFx.DrugDoseCount("crack") + DrugFx.DrugDoseCount("pcp");
-            if (uppers >= 3 && !DrugNeeds.IsBlackoutActive)
-            {
-                DrugNeeds.AddUpperOverdosePressure(dt * 0.08f * ModSettings.DifficultyScale * (uppers - 1));
-            }
 
             if (PlayerDowned)
             {
@@ -135,7 +164,7 @@ namespace HylandUnderworld
                 DrugNeeds.SetDownedOverlay(Mathf.Clamp01(1f - DownedLeft / 18f), $"OVERDOSED — REVIVE WINDOW {Mathf.CeilToInt(Mathf.Max(0, DownedLeft))}S");
                 if (DownedLeft <= 0f)
                 {
-                    PlayerDowned = false;
+                    ClearLocalDown();
                     Log.Msg("Overdose: revive window expired -> hospital flow");
                     DrugNeeds.ForceDeathNow("overdose (unrevived)");
                 }
@@ -159,9 +188,7 @@ namespace HylandUnderworld
 
         internal static void RevivePlayer()
         {
-            if (!string.IsNullOrEmpty(_downToken)) RevivedTokens.Add(_downToken);
-            PlayerDowned = false;
-            DownedLeft = 0f; _downToken = "";
+            ClearLocalDown();
             _applyingRevive = true;
             try { DrugNeeds.ApplyConsumable("narcan"); }
             finally { _applyingRevive = false; }

@@ -24,6 +24,8 @@ namespace HylandUnderworld
 
         private static bool _autoloadDone;
         private static bool _waitingForCoop;
+        private static bool _coopLobbyRequested;
+        private static bool _coopLobbyLogged;
 
         /// <summary>If the script's first line is "autoload", load the last played save once per game launch from the menu.</summary>
         internal static void OnSceneInitialized(string sceneName)
@@ -75,7 +77,9 @@ namespace HylandUnderworld
                 return;
             }
             var lm = Il2CppScheduleOne.Persistence.LoadManager.Instance;
-            lm.RefreshSaveInfo();
+            // Save info is unchanged while the host waits in its menu. Re-reading
+            // every second also rebuilds the menu avatar and floods Player.log.
+            if (!_waitingForCoop) lm.RefreshSaveInfo();
             var last = Il2CppScheduleOne.Persistence.LoadManager.LastPlayedGame;
             string requested = File.ReadLines(ScriptPath).Select(l => l.Trim()).First(l => l.Length > 0 && !l.StartsWith("#"));
             if (requested.StartsWith("autoload "))
@@ -89,7 +93,20 @@ namespace HylandUnderworld
                 if (last == null) { _autoloadAt = -1f; Log.Warn($"Autotest: requested slot {slot} missing; refusing fallback"); return; }
                 if (waitForGuest && !Net.Coop)
                 {
-                    if (!_waitingForCoop) { _waitingForCoop = true; Log.Msg("Autotest: lobby ready; waiting for guest before loading slot 5"); }
+                    // A fresh menu has only the local avatar until the normal
+                    // invite route creates its Steam lobby. Use the same game API.
+                    if (!_coopLobbyRequested)
+                    {
+                        _coopLobbyRequested = true;
+                        var lobby = UnityEngine.Object.FindObjectOfType<Il2CppScheduleOne.Networking.Lobby>();
+                        if (lobby != null && !lobby.IsInLobby) lobby.CreateLobby();
+                    }
+                    if (!_waitingForCoop) { _waitingForCoop = true; Log.Msg($"Autotest: lobby ready id={Net.LobbyId}; waiting for guest before loading slot 5"); }
+                    if (!_coopLobbyLogged && Net.LobbyId != 0)
+                    {
+                        _coopLobbyLogged = true;
+                        Log.Msg($"Autotest: Steam join lobby id={Net.LobbyId} host={Net.Me}");
+                    }
                     _autoloadAt = UnityEngine.Time.realtimeSinceStartup + 1f;
                     return;
                 }
@@ -159,7 +176,7 @@ namespace HylandUnderworld
             if (parts[0] == "banner") { QuestHud.ShowBanner(); return; }
             if (parts[0] == "ending") { EndingCard.Show("THE QUIET EXIT", "You walked away with the money and the town never learned your name. Vince still texts on your birthday."); return; }
             if (parts[0] == "pause") { PauseStyle.DebugPause(); _resumeAt = UnityEngine.Time.realtimeSinceStartup + 1f; return; }
-            if (parts[0] == "resume") { Il2CppScheduleOne.UI.PauseMenu.Instance?.Resume(); _resumeAt = UnityEngine.Time.realtimeSinceStartup + 1f; return; }
+            if (parts[0] == "resume") { HuAuditCommand.ResumeIfPaused(); _resumeAt = UnityEngine.Time.realtimeSinceStartup + 1f; return; }
             if (parts[0] == "phone_close") { Il2CppScheduleOne.UI.Phone.Phone.Instance?.SetIsOpen(false); _resumeAt = UnityEngine.Time.realtimeSinceStartup + 1f; return; }
             var cmd = Commands.FirstOrDefault(c => c.CommandWord == parts[0]);
             if (cmd == null) { Log.Warn($"Autotest: unknown command {parts[0]}"); return; }

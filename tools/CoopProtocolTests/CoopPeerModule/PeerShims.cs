@@ -28,8 +28,8 @@ namespace UnityEngine
 
     public struct Color { public float r, g, b, a; public static readonly Color black = new(0,0,0,1); public static readonly Color white = new(1,1,1,1); public Color(float r, float g, float b, float a = 1f) { this.r = r; this.g = g; this.b = b; this.a = a; } }
     public struct Color32 { public byte r, g, b, a; public Color32(byte r, byte g, byte b, byte a) { this.r = r; this.g = g; this.b = b; this.a = a; } }
-    public static class Time { public static float realtimeSinceStartup; }
-    public static class Mathf { public static float Max(float a, float b) => Math.Max(a, b); }
+    public static class Time { public static float realtimeSinceStartup; public static float deltaTime = .016f; }
+    public static class Mathf { public static float Max(float a, float b) => Math.Max(a, b); public static float Clamp(float v,float a,float b)=>Math.Clamp(v,a,b); public static float Clamp01(float v)=>Clamp(v,0,1); public static int CeilToInt(float v)=>(int)Math.Ceiling(v); }
     public class GameObject { }
     public static class Object { public static T FindObjectOfType<T>() where T : class => null; }
 }
@@ -105,6 +105,7 @@ namespace Il2CppScheduleOne.ItemFramework
     public class ItemDefinition
     {
         public string ID; public int StackLimit = 20;
+        public T TryCast<T>() where T:class => this as T;
         public ItemInstance GetDefaultInstance(int qty = 1) => new ItemInstance { ID = ID, Quantity = qty };
     }
     public class ItemSlot
@@ -114,6 +115,12 @@ namespace Il2CppScheduleOne.ItemFramework
         public bool IsAddLocked, IsLocked;
         public int GetCapacityForItem(ItemInstance item, bool _) => 20;
     }
+}
+
+namespace Il2CppScheduleOne.Product
+{
+    public class ProductDefinition : Il2CppScheduleOne.ItemFramework.ItemDefinition
+    { public List<Property> Properties=new(); public class Property { public string Name; } }
 }
 
 namespace Il2CppScheduleOne.Persistence
@@ -139,7 +146,8 @@ namespace Il2CppScheduleOne.DevUtilities
 namespace Il2CppScheduleOne.PlayerScripts
 {
     using Il2CppScheduleOne.ItemFramework;
-    public class Player { public string PlayerCode; public UnityEngine.Transform transform = new UnityEngine.Transform(); }
+    public class Player { public static Player Local; public string PlayerCode; public bool IsLocalPlayer => this==Local; public HealthState Health=new(); public UnityEngine.Transform transform = new UnityEngine.Transform(); }
+    public class HealthState { public bool IsAlive = true; }
     public class PlayerInventory
     {
         public int BagCapacitySlots = 8;
@@ -193,7 +201,13 @@ namespace Il2CppScheduleOne.Economy
     {
         public NpcRef NPC;
         public static List<Customer> UnlockedCustomers = new List<Customer>();
+        public static List<Customer> LockedCustomers = new List<Customer>();
         public class NpcRef { public string ID; }
+        public float CurrentAddiction;
+        public Contract CurrentContract;
+        public class Contract { public Products ProductList; }
+        public class Products { public List<ProductEntry> entries=new(); }
+        public class ProductEntry { public string ProductID; }
     }
 }
 
@@ -204,7 +218,7 @@ namespace S1API.Saveables
 }
 namespace S1API.Internal.Abstraction { }
 namespace S1API.Console { public abstract class BaseConsoleCommand { public abstract string CommandWord { get; } public abstract string CommandDescription { get; } public abstract string ExampleUsage { get; } public abstract void ExecuteCommand(List<string> args); } }
-namespace S1API.Money { public static class Money { public static float Balance; public static float GetCashBalance() => Balance; } }
+namespace S1API.Money { public static class Money { public static float Balance; public static float GetCashBalance() => Balance; public static void ChangeCashBalance(float delta) => Balance += delta; } }
 namespace S1API.GameTime { public static class TimeManager { public static int ElapsedDays = 1; public static int CurrentTime = 1200; } }
 namespace S1API.Messaging
 {
@@ -316,14 +330,15 @@ namespace HylandUnderworld
         public class Spot { public string Id, Name; public Vector3 Pos; }
         public static Spot Pick(string kind, string key, Func<Spot, bool> avoid = null) => new Spot { Id = $"{kind}_{key}", Name = $"{kind} spot", Pos = new Vector3(10, 0, 10) };
         public static Spot Find(string id) => new Spot { Id = id, Name = id, Pos = new Vector3(15, 0, 15) };
-        public static IEnumerable<Il2CppScheduleOne.PlayerScripts.Player> Players() { yield break; }
+        public static readonly List<Il2CppScheduleOne.PlayerScripts.Player> TestPlayers=new();
+        public static IEnumerable<Il2CppScheduleOne.PlayerScripts.Player> Players() => TestPlayers;
         public static Vector3 PlayerPos() => Vector3.zero;
     }
 
     internal static class Actors
     {
         public static readonly Vector3 Holding = new Vector3(0, 1, 0);
-        public static readonly string[] Roles = { "vince", "crew1", "crew2", "crew3", "ben1", "ben2", "det", "stranger", "contact", "plug_dutch", "plug_sable", "plug_mouse", "hire_lookout", "hire_runner", "hire_chemist" };
+        public static readonly string[] Roles = { "vince", "crew1", "crew2", "crew3", "ben1", "ben2", "det", "stranger", "contact", "plug_dutch", "plug_sable", "plug_mouse", "hire_lookout", "hire_runner", "hire_chemist", "rival_0", "rival_1", "rival_2" };
         public static readonly Dictionary<string, NPC> Bodies = Roles.ToDictionary(r => r, r => new NPC { ID = "hu_" + r, FirstName = r, LastName = "Npc" });
         public static readonly HashSet<string> Active = new HashSet<string>();
         public static int PlaceCalls, ParkCalls;
@@ -408,13 +423,41 @@ namespace HylandUnderworld
     }
     internal static class Consumables { public const string Ns = "hyland"; public static (string id, string name, float price)[] List() => new[] { ("coffee", "Black Coffee", 6f), ("herbal_tea", "Chamomile Tea", 8f) }; }
 
-    internal static class GameChoice { public static readonly List<string> Removed = new List<string>(); public static void Remove(string id) => Removed.Add(id); public static bool RemoteChosen(string id, string t) => true; }
+    internal static class GameNpcs
+    {
+        public static Il2CppScheduleOne.Economy.Customer.NpcRef Find(string id) => new() { ID=id };
+        public static string FullName(Il2CppScheduleOne.Economy.Customer.NpcRef npc) => npc?.ID ?? "unknown";
+    }
+    internal static class GameChoice
+    {
+        public sealed class Entry { public string Id, Text; public Func<bool> Visible; public Action Chosen; public bool GuestLocalAction; }
+        public static readonly List<Entry> Entries = new();
+        public static readonly List<string> Removed = new();
+        public static void Remove(string id) { Removed.Add(id); Entries.RemoveAll(e=>e.Id==id); }
+        public static void Add(string id,string text,Func<bool> visible,Action chosen,bool guestLocalAction=false)
+        { Entries.RemoveAll(e=>e.Id==id && e.Text==text); Entries.Add(new(){Id=id,Text=text,Visible=visible,Chosen=chosen,GuestLocalAction=guestLocalAction}); }
+        public static bool RemoteChosen(string id,string text)
+        { var e=Entries.FirstOrDefault(e=>e.Id==id && e.Text==text); if(e==null || e.GuestLocalAction || !e.Visible()) return false; e.Chosen(); return true; }
+    }
     internal static class SideEvents { public static void BuildGuestTalk() { } }
     internal static class EndingCard { public static readonly List<(string, string)> Shown = new List<(string, string)>(); public static void Show(string a, string b) => Shown.Add((a, b)); }
     internal static class DealHook { public static float LastHostDeal = -99f; }
     internal static class CustomerFavs { public static void RecordDeal(string id) { } }
-    internal static class TurfMapApp { public static void OnCustomerDeal(object _) { } }
-    internal static class Overdose { public static void OnCustomerDeal(object _) { } }
+    internal sealed class TurfMapApp { public static TurfMapApp Inst = null; public int Refreshes; public static void OnCustomerDeal(object _) { } public void Refresh() { Refreshes++; } }
+    internal static class MapPins { public static void RefreshNow() { } }
+    internal static class DrugNeeds
+    {
+        public static float OverdoseRisk = 0;
+        public static bool IsBlackoutActive => false;
+        public static void ForceDeathNow(string reason) { Il2CppScheduleOne.PlayerScripts.Player.Local.Health.IsAlive=false; }
+        public static void ApplyConsumable(string id) { if(id=="narcan") Overdose.OnNarcanUsed(); }
+        public static void SetDownedOverlay(float alpha,string text) { }
+        public static void DebugCmd(List<string> args) { }
+        public static void AddUpperOverdosePressure(float delta) { }
+    }
+    internal static class DrugFx { public static void Start(string id,float seconds) { } public static int DrugDoseCount(string id)=>0; }
+    internal static class ModSettings { public static int NeedsDifficulty=1; public static float DifficultyScale=1; }
+    internal static class LabDemand { public static string DrugOf(string id)=>null; }
     internal static class Jobs
     {
         public static bool Busy = false;
@@ -422,7 +465,7 @@ namespace HylandUnderworld
         public static readonly List<string> CompletedClientQuests = new List<string>();
         public static void CompleteClientQuest(string id) => CompletedClientQuests.Add(id);
     }
-    internal static class Raids { public static readonly List<bool> Answers = new List<bool>(); public static void Answer(bool move) => Answers.Add(move); }
+    internal static class Raids { public static readonly List<bool> Answers = new List<bool>(); public static void Answer(bool move) => Answers.Add(move); public static void Schedule(int hours,bool targeted,bool ignored) { } }
 
     internal static class Act1Quest { public static bool NeedSync; }
     internal static class Act2Quest { public static bool NeedSync; }
@@ -440,6 +483,7 @@ namespace HylandUnderworld
     }
     internal static class Act2
     {
+        public static string RatId => StoryState.GetString("Pend_Rat");
         public static int Beat => StoryState.GetInt("A2_Beat");
         public static int Mode => StoryState.GetInt("A2_Mode");
         public static int RatDownCalls;
@@ -462,8 +506,8 @@ namespace HylandUnderworld
     internal static class Act5 { public static int Beat => StoryState.GetInt("A5_Beat"); public static int Mode => StoryState.GetInt("A5_Mode"); public static readonly List<string> DownRoles = new List<string>(); public static void ClientTick(bool _ = false) { } public static void OnGuestActorDown(string r) => DownRoles.Add(r); }
     internal static class Act6 { public static int Beat => StoryState.GetInt("A6_Beat"); public static void ClientTick(bool _ = false) { } }
 
-    internal static class FeatureUtil { public static readonly List<string> Notifications = new List<string>(); public static void Notify(string a, string b) => Notifications.Add(a + ":" + b); }
-    internal sealed class CrewOpsApp { public static CrewOpsApp Inst = null; public void Refresh() { } }
+    internal static class FeatureUtil { public static readonly List<string> Notifications = new List<string>(); public static void Notify(string a, string b) => Notifications.Add(a + ":" + b); public static void CustomerText(string id,string name,string text) => Notifications.Add(id+":"+text); public static void Text(string text) => Notifications.Add(text); }
+    internal sealed class CrewOpsApp { public static CrewOpsApp Inst = null; public int Refreshes; public void Refresh() { Refreshes++; } }
     internal static class CrewHiring
     {
         public sealed class Spec { public string Key, ActorRole; public int HireCost; }

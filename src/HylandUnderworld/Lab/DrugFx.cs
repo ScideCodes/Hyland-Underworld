@@ -220,8 +220,7 @@ namespace HylandUnderworld
 
         internal static string DrugOf(string itemId)
         {
-            if (string.IsNullOrEmpty(itemId) || !itemId.StartsWith("hyland:products/")) return null;
-            return itemId.Substring("hyland:products/".Length);
+            return LabDemand.DrugOf(itemId);
         }
     }
 
